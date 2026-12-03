@@ -189,14 +189,16 @@ class ScannerService : Service() {
         val vision = CandleVision.analyze(bytes, image.width, image.height, plane.rowStride, plane.pixelStride)
         updateStatus(
             "MARK FX • МОНИТОРИНГ\\n" +
-            "СВЕЧИ: ${vision.greenBars + vision.redBars} кандидатов\\n" +
-            "Зелёные: ${vision.greenBars}   Красные: ${vision.redBars}\\n" +
-            "Последняя: ${vision.lastDirection}\\n" +
+            "Кандидаты свечей: ${vision.greenBars + vision.redBars}\\n" +
+            "Зелёные: ${vision.greenBars}  |  Красные: ${vision.redBars}\\n" +
+            "Крайняя справа: ${vision.lastDirection}\\n" +
+            "Закрытых кандидатов в проверке: ${vision.closedCount}\\n" +
+            "Цветовой баланс: ${vision.recentClosedTrend}\\n" +
             "Качество: ${vision.confidence}\\n" +
             "━━━━━━━━━━━━━━━━\\n" +
-            "Таймфрейм: 10 сек / свеча\\n" +
-            "Цены и индикаторы: не подтверждены\\n" +
-            "СИГНАЛЫ BUY / SELL: ВЫКЛ."
+            "График: 10 сек / свеча\\n" +
+            "Цены и RSI / EMA / MACD: не подтверждены\\n" +
+            "BUY / SELL: ВЫКЛ."
         )
     }
 
