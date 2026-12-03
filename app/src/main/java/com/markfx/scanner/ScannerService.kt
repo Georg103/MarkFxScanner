@@ -21,6 +21,7 @@ import android.util.DisplayMetrics
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.WindowManager
+import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -36,6 +37,9 @@ class ScannerService : Service() {
     private var windowManager: WindowManager? = null
     private var panel: LinearLayout? = null
     private var statusText: TextView? = null
+    private var detailText: TextView? = null
+    private var captureText: TextView? = null
+    private var detailsExpanded = false
     private var projection: MediaProjection? = null
     private var imageReader: ImageReader? = null
     private var virtualDisplay: VirtualDisplay? = null
@@ -65,45 +69,58 @@ class ScannerService : Service() {
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(24, 18, 24, 18)
+            setPadding(12, 10, 12, 10)
             setBackgroundColor(Color.rgb(13, 25, 34))
         }
-        val dragHandle = TextView(this).apply {
-            text = "☰ MARK FX SCANNER • ПЕРЕМЕСТИТЬ"
-            textSize = 16f
-            setTextColor(Color.CYAN)
-            setPadding(12, 12, 12, 12)
-            setBackgroundColor(Color.rgb(28, 55, 68))
-            minWidth = 280
-        }
         root.addView(Button(this).apply {
-            text = "✕ ЗАКРЫТЬ СКАНЕР"
+            text = "✕ ЗАКРЫТЬ"
+            textSize = 12f
             setOnClickListener {
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
             }
-        })
-        root.addView(dragHandle)
-        root.addView(TextView(this).apply {
-            text = "ЗАХВАТ ЭКРАНА: ЗАПУСК..."
-            textSize = 13f
-            setTextColor(Color.WHITE)
-            setPadding(0, 14, 0, 8)
-        })
-        root.addView(TextView(this).apply {
-            text = "СОСТОЯНИЕ СКАНЕРА"
-            textSize = 12f
-            setTextColor(Color.rgb(130, 190, 205))
-            setPadding(0, 14, 0, 4)
-        })
-        statusText = TextView(this).apply {
-            text = "СИГНАЛ: НЕТ ДАННЫХ\nОжидаем первый кадр экрана"
+        }, LinearLayout.LayoutParams(-1, -2))
+        val dragHandle = TextView(this).apply {
+            text = "☰ MARK FX • ПЕРЕМЕСТИТЬ"
             textSize = 14f
+            setTextColor(Color.CYAN)
+            setPadding(10, 8, 10, 8)
+            setBackgroundColor(Color.rgb(28, 55, 68))
+        }
+        root.addView(dragHandle)
+        captureText = TextView(this).apply {
+            text = "Захват: запускается…"
+            textSize = 11f
+            setTextColor(Color.LTGRAY)
+            setPadding(2, 6, 2, 4)
+        }
+        root.addView(captureText)
+        statusText = TextView(this).apply {
+            text = "НЕТ ДАННЫХ\nОжидание первого кадра"
+            textSize = 16f
             setTextColor(Color.WHITE)
-            setPadding(12, 12, 12, 14)
+            setPadding(10, 10, 10, 10)
             setBackgroundColor(Color.rgb(22, 43, 53))
         }
         root.addView(statusText)
+        root.addView(Button(this).apply {
+            text = "ПОКАЗАТЬ ПОДРОБНОСТИ"
+            textSize = 11f
+            setOnClickListener {
+                detailsExpanded = !detailsExpanded
+                detailText?.visibility = if (detailsExpanded) View.VISIBLE else View.GONE
+                text = if (detailsExpanded) "СКРЫТЬ ПОДРОБНОСТИ" else "ПОКАЗАТЬ ПОДРОБНОСТИ"
+            }
+        })
+        detailText = TextView(this).apply {
+            text = "Детали появятся после анализа кадра"
+            textSize = 12f
+            setTextColor(Color.LTGRAY)
+            setPadding(10, 8, 10, 8)
+            setBackgroundColor(Color.rgb(18, 34, 43))
+            visibility = View.GONE
+        }
+        root.addView(detailText)
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -114,6 +131,7 @@ class ScannerService : Service() {
             gravity = Gravity.TOP or Gravity.LEFT
             x = 0
             y = 100
+            width = (resources.displayMetrics.widthPixels * 0.78f).toInt().coerceAtLeast(240)
         }
         panel = root
         var downRawX = 0f
@@ -123,10 +141,8 @@ class ScannerService : Service() {
         dragHandle.setOnTouchListener { _, event ->
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
-                    downRawX = event.rawX
-                    downRawY = event.rawY
-                    startX = params.x
-                    startY = params.y
+                    downRawX = event.rawX; downRawY = event.rawY
+                    startX = params.x; startY = params.y
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
@@ -173,7 +189,7 @@ class ScannerService : Service() {
             DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
             imageReader?.surface, null, captureHandler
         )
-        updateStatus("Захват включён • ждём кадры")
+        updateCapture("Захват активен • ожидаем кадры")
     }
 
     private fun analyzeFrame(image: Image) {
@@ -187,25 +203,42 @@ class ScannerService : Service() {
         if (frameCount % 8 != 0) return
 
         val vision = CandleVision.analyze(bytes, image.width, image.height, plane.rowStride, plane.pixelStride)
+        updateCapture("Захват активен • кадров: $frameCount")
+        val trend = vision.recentTrend
+        val headline = when {
+            trend.contains("вверх") -> "ПРЕДВАРИТЕЛЬНЫЙ УКЛОН: ВВЕРХ"
+            trend.contains("вниз") -> "ПРЕДВАРИТЕЛЬНЫЙ УКЛОН: ВНИЗ"
+            trend.contains("боковое") -> "ДВИЖЕНИЕ: СМЕШАННОЕ"
+            else -> "НЕТ НАДЁЖНОГО НАПРАВЛЕНИЯ"
+        }
         updateStatus(
-            "MARK FX • МОНИТОРИНГ\\n" +
-            "Кандидаты свечей: ${vision.greenBars + vision.redBars}\\n" +
-            "Зелёные: ${vision.greenBars}  |  Красные: ${vision.redBars}\\n" +
-            "Крайняя справа: ${vision.lastDirection}\\n" +
-            "Последние кандидаты в выборке: ${vision.recentCount}\\n" +
+            headline + "\\n" +
+            "Кандидатов: ${vision.greenBars + vision.redBars}  |  Зелёных: ${vision.greenBars}  Красных: ${vision.redBars}\\n" +
+            "Последняя группа: ${vision.lastDirection}\\n" +
+            "BUY / SELL: ВЫКЛ."
+        )
+        updateDetails(
+            "Последние группы: ${vision.recentCount}\\n" +
             "Цветовой уклон: ${vision.recentTrend}\\n" +
             "Качество: ${vision.confidence}\\n" +
-            "━━━━━━━━━━━━━━━━\\n" +
             "График: 10 сек / свеча\\n" +
-            "Закрытие свечей: не подтверждено по времени\\n" +
-            "Цены и RSI / EMA / MACD: не подтверждены\\n" +
-            "BUY / SELL: ВЫКЛ."
+            "Закрытие свечей по времени не подтверждено\\n" +
+            "Цены и RSI / EMA / MACD не подтверждены"
         )
     }
 
     private fun updateStatus(message: String) {
         val readable = message.replace("\\n", "\n")
         statusText?.post { statusText?.text = readable }
+    }
+
+    private fun updateDetails(message: String) {
+        val readable = message.replace("\\\\n", "\\n")
+        detailText?.post { detailText?.text = readable }
+    }
+
+    private fun updateCapture(message: String) {
+        captureText?.post { captureText?.text = message }
     }
 
     private fun createNotificationChannel() {
