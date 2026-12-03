@@ -19,13 +19,24 @@ object PriceScaleReader {
         pixelStride: Int,
         onResult: (String) -> Unit
     ) {
-        if (width <= 0 || height <= 0 || rowStride <= 0 || pixelStride < 4) return
+        if (width <= 0 || height <= 0 || pixelStride < 4 || rowStride < width * pixelStride) {
+            onResult("некорректный кадр для OCR")
+            return
+        }
+        val requiredBytes = (height - 1L) * rowStride + (width - 1L) * pixelStride + 3L
+        if (requiredBytes > bytes.size) {
+            onResult("неполный кадр для OCR")
+            return
+        }
         val left = (width * 0.88f).toInt().coerceIn(0, width - 1)
         val top = (height * 0.18f).toInt().coerceIn(0, height - 1)
         val bottom = (height * 0.74f).toInt().coerceIn(top + 1, height)
         val cropWidth = width - left
         val cropHeight = bottom - top
-        if (cropWidth < 8 || cropHeight < 8) return
+        if (cropWidth < 8 || cropHeight < 8) {
+            onResult("область ценовой шкалы слишком мала")
+            return
+        }
 
         val pixels = IntArray(cropWidth * cropHeight)
         for (y in 0 until cropHeight) {
