@@ -96,7 +96,7 @@ class ScannerService : Service() {
             setPadding(0, 14, 0, 4)
         })
         statusText = TextView(this).apply {
-            text = "СИГНАЛ: НЕТ ДАННЫХ\\nОжидаем первый кадр экрана"
+            text = "СИГНАЛ: НЕТ ДАННЫХ\nОжидаем первый кадр экрана"
             textSize = 14f
             setTextColor(Color.WHITE)
             setPadding(12, 12, 12, 14)
@@ -187,17 +187,17 @@ class ScannerService : Service() {
 
         val vision = CandleVision.analyze(bytes, image.width, image.height, plane.rowStride, plane.pixelStride)
         updateStatus(
-            "СИГНАЛ: НЕТ ДАННЫХ\\n" +
-            "Причина: цены свечей пока не распознаны\\n" +
-            "━━━━━━━━━━━━━━━━━━\\n" +
-            "РАСПОЗНАВАНИЕ\\n" +
-            "Свечей-кандидатов: ${vision.closes.size}\\n" +
-            "Зелёных: ${vision.greenBars}  |  Красных: ${vision.redBars}\\n" +
-            "Последняя: ${vision.lastDirection}\\n" +
-            "Качество: ${vision.confidence}\\n" +
-            "━━━━━━━━━━━━━━━━━━\\n" +
-            "ГРАФИК: 10 сек / свеча\\n" +
-            "RSI / EMA / MACD: не считаны\\n" +
+            "СИГНАЛ: НЕТ ДАННЫХ\n" +
+            "Причина: цены свечей пока не распознаны\n" +
+            "━━━━━━━━━━━━━━━━━━\n" +
+            "РАСПОЗНАВАНИЕ\n" +
+            "Свечей-кандидатов: ${vision.closes.size}\n" +
+            "Зелёных: ${vision.greenBars}  |  Красных: ${vision.redBars}\n" +
+            "Последняя: ${vision.lastDirection}\n" +
+            "Качество: ${vision.confidence}\n" +
+            "━━━━━━━━━━━━━━━━━━\n" +
+            "ГРАФИК: 10 сек / свеча\n" +
+            "RSI / EMA / MACD: не считаны\n" +
             "BUY / SELL: ОТКЛЮЧЕНЫ"
         )
     }
