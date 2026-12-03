@@ -9,8 +9,8 @@ android {
         applicationId = "com.markfx.scanner"
         minSdk = 26
         targetSdk = 35
-        versionCode = 19
-        versionName = "0.9.9"
+        versionCode = 20
+        versionName = "1.0.0"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
