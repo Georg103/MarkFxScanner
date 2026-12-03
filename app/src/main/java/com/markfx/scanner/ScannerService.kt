@@ -187,26 +187,16 @@ class ScannerService : Service() {
         if (frameCount % 8 != 0) return
 
         val vision = CandleVision.analyze(bytes, image.width, image.height, plane.rowStride, plane.pixelStride)
-        if (frameCount % 40 == 0) {
-            PriceScaleReader.read(bytes, image.width, image.height, plane.rowStride, plane.pixelStride) { text ->
-                priceScaleText = text
-                updateStatus(
-                    "СИГНАЛ: НЕТ ДАННЫХ\n" +
-                    "Свечей-кандидатов: ${vision.closes.size}\n" +
-                    "Цены справа (OCR): $priceScaleText\n" +
-                    "BUY / SELL: ОТКЛЮЧЕНЫ"
-                )
-            }
-        }
         updateStatus(
-            "СИГНАЛ: НЕТ ДАННЫХ\n" +
-            "Свечи: распознавание пока ненадёжно\n" +
-            "Пиксельные группы (не свечи): ${vision.closes.size}\n" +
-            "OCR ценовой шкалы: $priceScaleText\n" +
-            "━━━━━━━━━━━━━━━━━━\n" +
-            "ГРАФИК: 10 сек / свеча\n" +
-            "RSI / EMA / MACD: не считаны\n" +
-            "BUY / SELL: ОТКЛЮЧЕНЫ"
+            "MARK FX • МОНИТОРИНГ\\n" +
+            "СВЕЧИ: ${vision.greenBars + vision.redBars} кандидатов\\n" +
+            "Зелёные: ${vision.greenBars}   Красные: ${vision.redBars}\\n" +
+            "Последняя: ${vision.lastDirection}\\n" +
+            "Качество: ${vision.confidence}\\n" +
+            "━━━━━━━━━━━━━━━━\\n" +
+            "Таймфрейм: 10 сек / свеча\\n" +
+            "Цены и индикаторы: не подтверждены\\n" +
+            "СИГНАЛЫ BUY / SELL: ВЫКЛ."
         )
     }
 
