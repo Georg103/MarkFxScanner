@@ -192,11 +192,12 @@ class ScannerService : Service() {
             "Кандидаты свечей: ${vision.greenBars + vision.redBars}\\n" +
             "Зелёные: ${vision.greenBars}  |  Красные: ${vision.redBars}\\n" +
             "Крайняя справа: ${vision.lastDirection}\\n" +
-            "Закрытых кандидатов в проверке: ${vision.closedCount}\\n" +
-            "Цветовой баланс: ${vision.recentClosedTrend}\\n" +
+            "Последние кандидаты в выборке: ${vision.recentCount}\\n" +
+            "Цветовой уклон: ${vision.recentTrend}\\n" +
             "Качество: ${vision.confidence}\\n" +
             "━━━━━━━━━━━━━━━━\\n" +
             "График: 10 сек / свеча\\n" +
+            "Закрытие свечей: не подтверждено по времени\\n" +
             "Цены и RSI / EMA / MACD: не подтверждены\\n" +
             "BUY / SELL: ВЫКЛ."
         )
