@@ -47,6 +47,7 @@ class ScannerService : Service() {
     private var captureHandler: Handler? = null
     private var frameCount = 0
     @Volatile private var priceScaleText = "ожидаем чтение ценовой шкалы"
+    @Volatile private var lastDetailsText = "Детали появятся после анализа кадра"
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         createNotificationChannel()
@@ -219,17 +220,40 @@ class ScannerService : Service() {
             "Последняя группа: ${vision.lastDirection}\\n" +
             "BUY / SELL: ВЫКЛ."
         )
-        updateDetails(
+        val patternAgreement = when {
+            vision.patternDirection == "нет" -> "паттерн не добавляет подтверждения"
+            vision.patternDirection == "нейтрально" -> "паттерн нейтральный"
+            vision.patternDirection.contains("вверх") && vision.recentTrend.contains("вверх") ->
+                "предварительное совпадение направления вверх"
+            vision.patternDirection.contains("вниз") && vision.recentTrend.contains("вниз") ->
+                "предварительное совпадение направления вниз"
+            else -> "нет совпадения или недостаточно данных"
+        }
+        lastDetailsText =
             "Последние группы: ${vision.recentCount}\\n" +
             "Цветовой уклон: ${vision.recentTrend}\\n" +
             "Смена уклона: ${vision.reversalStatus}\\n" +
+            "Паттерн: ${vision.pattern}\\n" +
+            "Направление паттерна: ${vision.patternDirection}\\n" +
+            "Согласование: ${patternAgreement}\\n" +
             "Качество: ${vision.confidence}\\n" +
             "График: 10 сек / свеча\\n" +
             "Фильтр: цвет + геометрия + непрерывность\\n" +
-            "Это кандидаты на свечи, не подтверждённые OHLC\\n" +
-            "Закрытие свечей по времени не подтверждено\\n" +
-            "Цены и RSI / EMA / MACD не подтверждены"
-        )
+            "Паттерны предварительные: только видимые тела, без теней и OHLC\\n" +
+            "Ценовая шкала OCR: ${priceScaleText}\\n" +
+            "Это подписи шкалы, не подтверждённая текущая цена\\n" +
+            "RSI / EMA / MACD: нет достоверных цен закрытия для расчёта\\n" +
+            "BUY / SELL автоматически не выдаются"
+        updateDetails(lastDetailsText)
+
+        // OCR выполняется периодически, а не на каждом кадре, чтобы не перегружать устройство.
+        if (frameCount % 15 == 0) {
+            PriceScaleReader.read(bytes, image.width, image.height, plane.rowStride, plane.pixelStride) { recognized ->
+                priceScaleText = recognized
+                updateDetails(lastDetailsText + "\\nЦеновая шкала OCR: " + recognized +
+                    "\\nЭто подписи шкалы, не подтверждённая текущая цена")
+            }
+        }
     }
 
     private fun updateStatus(message: String) {
