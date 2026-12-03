@@ -149,49 +149,23 @@ class ScannerService : Service() {
     private fun analyzeFrame(image: Image) {
         val plane = image.planes.firstOrNull() ?: return
         val buffer = plane.buffer
-        val pixelStride = plane.pixelStride
-        val rowStride = plane.rowStride
-        val width = image.width
-        val height = image.height
         val bytes = ByteArray(buffer.remaining())
         buffer.get(bytes)
 
-        // Предварительная область графика: центральная часть экрана.
-        // Это только грубый цветовой счётчик, не распознавание свечей и не торговый сигнал.
-        val left = (width * 0.02f).toInt()
-        val right = (width * 0.98f).toInt()
-        val top = (height * 0.18f).toInt()
-        val bottom = (height * 0.58f).toInt()
-        var green = 0
-        var red = 0
-        var sampled = 0
-        val stepX = (width / 180).coerceAtLeast(1)
-        val stepY = (height / 180).coerceAtLeast(1)
-
-        var y = top
-        while (y < bottom) {
-            var x = left
-            while (x < right) {
-                val index = y * rowStride + x * pixelStride
-                if (index >= 0 && index + 2 < bytes.size) {
-                    val r = bytes[index].toInt() and 0xff
-                    val g = bytes[index + 1].toInt() and 0xff
-                    val b = bytes[index + 2].toInt() and 0xff
-                    if (g > 115 && g > r * 1.35 && g > b * 1.15) green++
-                    if (r > 145 && r > g * 1.35 && r > b * 1.2) red++
-                    sampled++
-                }
-                x += stepX
-            }
-            y += stepY
-        }
         frameCount++
-        val gPct = if (green + red > 0) green * 100 / (green + red) else 0
-        val rPct = if (green + red > 0) red * 100 / (green + red) else 0
+        val result = CandleVision.analyze(
+            bytes = bytes,
+            width = image.width,
+            height = image.height,
+            rowStride = plane.rowStride,
+            pixelStride = plane.pixelStride
+        )
         updateStatus(
             "Кадров: $frameCount\n" +
-            "Цветовые точки в области графика: зелёные $green ($gPct%), красные $red ($rPct%)\n" +
-            "Это тест захвата, не BUY/SELL. Сигналы пока отключены."
+            "Предположительно свечей: зелёных ${result.greenBars}, красных ${result.redBars}\n" +
+            "${result.lastDirection}\n" +
+            "Качество: ${result.confidence}\n" +
+            "RSI / EMA / MACD пока не считываются. BUY/SELL отключены."
         )
     }
 
