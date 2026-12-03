@@ -191,21 +191,21 @@ class ScannerService : Service() {
             PriceScaleReader.read(bytes, image.width, image.height, plane.rowStride, plane.pixelStride) { text ->
                 priceScaleText = text
                 updateStatus(
-                    "СИГНАЛ: НЕТ ДАННЫХ\\n" +
-                    "Свечей-кандидатов: ${vision.closes.size}\\n" +
-                    "Цены справа (OCR): $priceScaleText\\n" +
+                    "СИГНАЛ: НЕТ ДАННЫХ\n" +
+                    "Свечей-кандидатов: ${vision.closes.size}\n" +
+                    "Цены справа (OCR): $priceScaleText\n" +
                     "BUY / SELL: ОТКЛЮЧЕНЫ"
                 )
             }
         }
         updateStatus(
-            "СИГНАЛ: НЕТ ДАННЫХ\\n" +
-            "Свечи: распознавание пока ненадёжно\\n" +
-            "Пиксельные группы (не свечи): ${vision.closes.size}\\n" +
-            "OCR ценовой шкалы: $priceScaleText\\n" +
-            "━━━━━━━━━━━━━━━━━━\\n" +
-            "ГРАФИК: 10 сек / свеча\\n" +
-            "RSI / EMA / MACD: не считаны\\n" +
+            "СИГНАЛ: НЕТ ДАННЫХ\n" +
+            "Свечи: распознавание пока ненадёжно\n" +
+            "Пиксельные группы (не свечи): ${vision.closes.size}\n" +
+            "OCR ценовой шкалы: $priceScaleText\n" +
+            "━━━━━━━━━━━━━━━━━━\n" +
+            "ГРАФИК: 10 сек / свеча\n" +
+            "RSI / EMA / MACD: не считаны\n" +
             "BUY / SELL: ОТКЛЮЧЕНЫ"
         )
     }
