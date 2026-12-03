@@ -10,8 +10,8 @@ object CandleVision {
         val redBars: Int,
         val lastDirection: String,
         val confidence: String,
-        val closedCount: Int,
-        val recentClosedTrend: String
+        val recentCount: Int,
+        val recentTrend: String
     )
 
     private data class CandleColumn(val x: Int, val direction: Int, val top: Int, val bottom: Int)
@@ -120,22 +120,23 @@ object CandleVision {
             -1 -> "предположительно красная"
             else -> "не определена"
         }
-        // До пяти последних групп, кроме крайней правой, используем как закрытые кандидаты.
-        val closed = candles.dropLast(1).takeLast(5)
-        val greenClosed = closed.count { it.direction > 0 }
-        val redClosed = closed.count { it.direction < 0 }
+        // Последние 10 групп-кандидатов. Без распознавания временной сетки нельзя
+        // достоверно утверждать, что каждая из них является закрытой свечой.
+        val recent = candles.dropLast(1).takeLast(10)
+        val greenRecent = recent.count { it.direction > 0 }
+        val redRecent = recent.count { it.direction < 0 }
         val trend = when {
-            closed.size < 3 -> "мало закрытых кандидатов"
-            greenClosed >= redClosed + 2 -> "преобладают зелёные"
-            redClosed >= greenClosed + 2 -> "преобладают красные"
-            else -> "смешанное движение"
+            recent.size < 5 -> "недостаточно наблюдений"
+            greenRecent >= redRecent + 3 -> "уклон вверх по цветам"
+            redRecent >= greenRecent + 3 -> "уклон вниз по цветам"
+            else -> "боковое / смешанное"
         }
         val quality = when {
             candles.size >= 25 -> "экспериментальная • сверяйте с графиком"
             candles.size >= 10 -> "низкая • возможны пропуски и ложные объекты"
             else -> "недостаточная • свечи не подтверждены"
         }
-        return Result(green, red, lastDirection, quality, closed.size, trend)
+        return Result(green, red, lastDirection, quality, recent.size, trend)
     }
 
     private fun emptyResult(reason: String) =
