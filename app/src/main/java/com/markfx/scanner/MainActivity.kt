@@ -20,11 +20,11 @@ class MainActivity : Activity() {
             setPadding(40, 56, 40, 40)
         }
         layout.addView(TextView(this).apply {
-            text = "MARK FX SCANNER"
+            text = "MARK FX SCANNER • ANALYSIS TEST"
             textSize = 26f
         })
         layout.addView(TextView(this).apply {
-            text = "Прототип: плавающее окно и системный захват экрана. Анализ BUY/SELL пока не подключён."
+            text = "Экспериментальный анализ графика по изображению: свечи, RSI 14, EMA 9/21 и MACD 12/26/9. Точность распознавания нужно проверить."
             textSize = 15f
             setPadding(0, 20, 0, 24)
         })
