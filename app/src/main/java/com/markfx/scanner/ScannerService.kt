@@ -89,11 +89,18 @@ class ScannerService : Service() {
             setTextColor(Color.WHITE)
             setPadding(0, 14, 0, 8)
         })
-        statusText = TextView(this).apply {
-            text = "Ожидаем первый кадр экрана"
+        root.addView(TextView(this).apply {
+            text = "СОСТОЯНИЕ СКАНЕРА"
             textSize = 12f
-            setTextColor(Color.YELLOW)
-            setPadding(0, 0, 0, 12)
+            setTextColor(Color.rgb(130, 190, 205))
+            setPadding(0, 14, 0, 4)
+        })
+        statusText = TextView(this).apply {
+            text = "СИГНАЛ: НЕТ ДАННЫХ\\nОжидаем первый кадр экрана"
+            textSize = 14f
+            setTextColor(Color.WHITE)
+            setPadding(12, 12, 12, 14)
+            setBackgroundColor(Color.rgb(22, 43, 53))
         }
         root.addView(statusText)
         val params = WindowManager.LayoutParams(
@@ -180,14 +187,18 @@ class ScannerService : Service() {
 
         val vision = CandleVision.analyze(bytes, image.width, image.height, plane.rowStride, plane.pixelStride)
         updateStatus(
-            "Кадров обработано: $frameCount\n" +
-            "Таймфрейм: 10 секунд на свечу\n" +
-            "Найдено тел свечей: ${vision.closes.size} " +
-            "(зелёных ${vision.greenBars}, красных ${vision.redBars})\n" +
-            "${vision.lastDirection}\n" +
-            "Распознавание: ${vision.confidence}\n" +
-            "RSI / EMA / MACD: пока не считываются с графика.\n" +
-            "Рыночные цены закрытия не извлечены. BUY/SELL отключены."
+            "СИГНАЛ: НЕТ ДАННЫХ\\n" +
+            "Причина: цены свечей пока не распознаны\\n" +
+            "━━━━━━━━━━━━━━━━━━\\n" +
+            "РАСПОЗНАВАНИЕ\\n" +
+            "Свечей-кандидатов: ${vision.closes.size}\\n" +
+            "Зелёных: ${vision.greenBars}  |  Красных: ${vision.redBars}\\n" +
+            "Последняя: ${vision.lastDirection}\\n" +
+            "Качество: ${vision.confidence}\\n" +
+            "━━━━━━━━━━━━━━━━━━\\n" +
+            "ГРАФИК: 10 сек / свеча\\n" +
+            "RSI / EMA / MACD: не считаны\\n" +
+            "BUY / SELL: ОТКЛЮЧЕНЫ"
         )
     }
 
