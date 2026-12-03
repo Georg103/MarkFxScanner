@@ -220,9 +220,15 @@ class ScannerService : Service() {
         val trend = vision.recentTrend
         // Разброс размеров тел — только диагностическая заметка и не должен
         // перекрывать основное направление, иначе панель почти всегда показывает предупреждение.
+        val strengthLabel = when (vision.signalStrength) {
+            "сильная визуальная согласованность" -> "СИЛЬНАЯ"
+            "умеренная визуальная согласованность" -> "УМЕРЕННАЯ"
+            "слабая визуальная согласованность" -> "СЛАБАЯ"
+            else -> "НЕ ОПРЕДЕЛЕНА"
+        }
         val headline = when {
-            trend.contains("вверх") -> "ЦВЕТОВОЙ УКЛОН: ВВЕРХ"
-            trend.contains("вниз") -> "ЦВЕТОВОЙ УКЛОН: ВНИЗ"
+            trend.contains("вверх") -> "ЦВЕТОВОЙ УКЛОН: ВВЕРХ ($strengthLabel)"
+            trend.contains("вниз") -> "ЦВЕТОВОЙ УКЛОН: ВНИЗ ($strengthLabel)"
             trend.contains("боковое") -> "ДВИЖЕНИЕ: СМЕШАННОЕ"
             vision.reversalStatus.contains("возможная смена") -> "ВОЗМОЖНА СМЕНА УКЛОНА"
             else -> "НЕТ НАДЁЖНОГО НАПРАВЛЕНИЯ"
@@ -245,6 +251,7 @@ class ScannerService : Service() {
         lastDetailsText =
             "Последние группы: ${vision.recentCount}\\n" +
             "Цветовой уклон: ${vision.recentTrend}\\n" +
+            "Сила визуального сигнала: ${vision.signalStrength}\\n" +
             "Смена уклона: ${vision.reversalStatus}\\n" +
             "Паттерн: ${vision.pattern}\\n" +
             "Направление паттерна: ${vision.patternDirection}\\n" +
