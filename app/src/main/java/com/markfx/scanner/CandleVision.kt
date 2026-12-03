@@ -23,7 +23,7 @@ object CandleVision {
 
     fun analyze(bytes: ByteArray, width: Int, height: Int, rowStride: Int, pixelStride: Int): Result {
         if (width <= 0 || height <= 0 || rowStride < width * pixelStride || pixelStride < 4 ||
-            bytes.size < rowStride * height
+            bytes.size < (height - 1) * rowStride + (width - 1) * pixelStride + 3
         ) return emptyResult("кадр неполный или некорректный")
 
         // Фиксированная предварительная зона графика; требует проверки на конкретном масштабе экрана.
