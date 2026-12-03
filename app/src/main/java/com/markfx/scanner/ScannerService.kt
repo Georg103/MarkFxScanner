@@ -222,6 +222,7 @@ class ScannerService : Service() {
             "Последняя группа: ${vision.lastDirection}\\n" +
             "BUY / SELL: ВЫКЛ."
         )
+        val indicatorResult = TechnicalAnalysis.analyze(vision.visualCloses)
         val patternAgreement = when {
             vision.patternDirection == "нет" -> "паттерн не добавляет подтверждения"
             vision.patternDirection == "нейтрально" -> "паттерн нейтральный"
@@ -242,9 +243,14 @@ class ScannerService : Service() {
             "График: 10 сек / свеча\\n" +
             "Фильтр: цвет + геометрия + непрерывность\\n" +
             "Паттерны предварительные: только видимые тела, без теней и OHLC\\n" +
+            "Индикаторы по экранным координатам (предварительно):\\n" +
+            "RSI 14: ${indicatorResult.rsi14?.let { "%.1f".format(it) } ?: "недостаточно свечей"}\\n" +
+            "EMA 9 / 21 (пиксели): ${indicatorResult.ema9?.let { "%.1f".format(it) } ?: "—"} / ${indicatorResult.ema21?.let { "%.1f".format(it) } ?: "—"}\\n" +
+            "MACD / сигнальная / гистограмма (пиксели): ${indicatorResult.macd?.let { "%.2f".format(it) } ?: "—"} / ${indicatorResult.macdSignal?.let { "%.2f".format(it) } ?: "—"} / ${indicatorResult.macdHistogram?.let { "%.2f".format(it) } ?: "—"}\\n" +
+            "Предварительный вывод индикаторов: ${indicatorResult.signal}\\n" +
+            "Важно: значения рассчитаны по экранным координатам, не по рыночным ценам\\n" +
             "Ценовая шкала OCR: ${priceScaleText}\\n" +
             "Это подписи шкалы, не подтверждённая текущая цена\\n" +
-            "RSI / EMA / MACD: нет достоверных цен закрытия для расчёта\\n" +
             "BUY / SELL автоматически не выдаются"
         updateDetails(lastDetailsText)
 
@@ -258,7 +264,7 @@ class ScannerService : Service() {
                     lastDetailsText = lastDetailsText.substringBefore("Ценовая шкала OCR:") +
                         "Ценовая шкала OCR: " + recognized + "\\n" +
                         "Это подписи шкалы, не подтверждённая текущая цена\\n" +
-                        "RSI / EMA / MACD: нет достоверных цен закрытия для расчёта\\n" +
+                        "RSI / EMA / MACD: ожидаем следующий цикл расчёта\\n" +
                         "BUY / SELL автоматически не выдаются"
                     updateDetails(lastDetailsText)
                 }
