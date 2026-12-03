@@ -40,10 +40,6 @@ object CandleVision {
 
         val columns = ArrayList<Column>()
         for (x in left until right) {
-            // Не анализируем вертикальные столбцы под собственной плавающей панелью.
-            if (excludedRect != null && x >= excludedRect.left && x < excludedRect.right &&
-                excludedRect.bottom > top && excludedRect.top < bottom
-            ) continue
             var best: Column? = null
             var runDirection = 0
             var runStart = -1
@@ -58,11 +54,15 @@ object CandleVision {
             }
 
             for (y in top until bottom) {
+                // Маскируем только пиксели панели: остальная часть той же свечи остаётся видимой.
+                val coveredByOverlay = excludedRect != null &&
+                    x >= excludedRect.left && x < excludedRect.right &&
+                    y >= excludedRect.top && y < excludedRect.bottom
                 val index = y * rowStride + x * pixelStride
                 val r = bytes[index].toInt() and 0xff
                 val g = bytes[index + 1].toInt() and 0xff
                 val b = bytes[index + 2].toInt() and 0xff
-                val direction = when {
+                val direction = if (coveredByOverlay) 0 else when {
                     g >= 100 && g - r >= 35 && g - b >= 20 -> 1
                     r >= 115 && r - g >= 38 && r - b >= 25 -> -1
                     else -> 0
@@ -103,7 +103,8 @@ object CandleVision {
                 bottomSpread <= maxOf(10, medianHeight / 3) &&
                 heightSpread <= maxOf(12, medianHeight / 3)
 
-            // Разрешаем небольшие пропуски в цвете, но не принимаем длинные линии/пятна за свечи.
+            // Группируем соседние вертикальные срезы одного цветного тела-кандидата.
+            // Это ещё не полноценная свеча: тени и OHLC требуют отдельной проверки.
             if (span in 2..22 && fillRatio >= 0.72f &&
                 medianHeight in 7..180 && stableShape
             ) {
