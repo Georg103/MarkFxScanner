@@ -14,6 +14,7 @@ object CandleVision {
         val confidence: String,
         val recentCount: Int,
         val recentTrend: String,
+        val signalStrength: String,
         val reversalStatus: String,
         val pattern: String,
         val patternDirection: String,
@@ -159,6 +160,17 @@ object CandleVision {
             recentBias < 0 -> "уклон вниз по цветам"
             else -> "боковое / смешанное"
         }
+        // Сила — только мера согласованности цветов последних кандидатов,
+        // а не вероятность прибыльной сделки и не прогноз движения цены.
+        val upRecent = recent.count { it.direction > 0 }
+        val downRecent = recent.count { it.direction < 0 }
+        val directionalDifference = kotlin.math.abs(upRecent - downRecent)
+        val signalStrength = when {
+            recent.size < 4 || recentBias == 0 -> "не определена"
+            directionalDifference >= 4 -> "сильная визуальная согласованность"
+            directionalDifference >= 3 -> "умеренная визуальная согласованность"
+            else -> "слабая визуальная согласованность"
+        }
         val oldBias = bias(prior)
         val reversal = when {
             oldBias == 0 || recentBias == 0 -> "нет подтверждения смены"
@@ -197,7 +209,7 @@ object CandleVision {
             robustSpread >= 0.25f -> "умеренный разброс размеров тел"
             else -> "разброс размеров тел небольшой"
         }
-        return Result(green, red, lastDirection, quality, recent.size, trend, reversal, pattern.first, pattern.second, visualCloses, candidates.size, wickHits, wickSummary, volatilityStatus, bodyHeightSpread)
+        return Result(green, red, lastDirection, quality, recent.size, trend, signalStrength, reversal, pattern.first, pattern.second, visualCloses, candidates.size, wickHits, wickSummary, volatilityStatus, bodyHeightSpread)
     }
 
     private fun hasWickNearBody(
@@ -262,7 +274,7 @@ object CandleVision {
     }
 
     private fun emptyResult(reason: String) = Result(
-        0, 0, "не определена", reason, 0, "нет данных", "нет данных",
+        0, 0, "не определена", reason, 0, "нет данных", "не определена", "нет данных",
         "Паттерн не распознан", "нет", emptyList(), 0, 0, "нет данных", "недостаточно объектов", "нет данных"
     )
 }
