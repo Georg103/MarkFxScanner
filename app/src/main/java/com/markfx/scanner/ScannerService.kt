@@ -219,8 +219,8 @@ class ScannerService : Service() {
         updateCapture("Захват активен • кадров: $frameCount")
         val trend = vision.recentTrend
         val headline = when {
-            vision.volatilityStatus.contains("ВЫСОКАЯ") -> "ПАУЗА: ВЫСОКАЯ ВИЗУАЛЬНАЯ ИЗМЕНЧИВОСТЬ"
-            vision.volatilityStatus.contains("ПОВЫШЕННАЯ") -> "ОСТОРОЖНО: РЫНОК НЕСТАБИЛЕН"
+            vision.volatilityStatus.contains("сильный разброс") -> "ПРОВЕРЬ: СИЛЬНО РАЗЛИЧАЮТСЯ РАЗМЕРЫ ТЕЛ"
+            vision.volatilityStatus.contains("умеренный разброс") -> "РАЗМЕРЫ ТЕЛ УМЕРЕННО РАЗЛИЧАЮТСЯ"
             vision.reversalStatus.contains("возможная смена") -> "ВОЗМОЖНА СМЕНА УКЛОНА"
             trend.contains("вверх") -> "ЦВЕТОВОЙ УКЛОН: ВВЕРХ"
             trend.contains("вниз") -> "ЦВЕТОВОЙ УКЛОН: ВНИЗ"
@@ -253,7 +253,7 @@ class ScannerService : Service() {
             "Кандидаты тел: ${vision.bodyCandidates}\\n" +
             "Возможные тени: ${vision.wickCandidates}\\n" +
             "Проверка теней: ${vision.wickSummary}\\n" +
-            "Фильтр изменчивости: ${vision.volatilityStatus}\\n" +
+            "Разброс размеров тел: ${vision.volatilityStatus}\\n" +
             "Разброс тел: ${vision.bodyHeightSpread}\\n" +
             "График: 10 сек / свеча\\n" +
             "Фильтр: цвет + геометрия + непрерывность; тени оцениваются отдельно\\n" +
