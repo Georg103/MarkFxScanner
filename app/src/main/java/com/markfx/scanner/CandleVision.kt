@@ -11,7 +11,8 @@ object CandleVision {
         val lastDirection: String,
         val confidence: String,
         val recentCount: Int,
-        val recentTrend: String
+        val recentTrend: String,
+        val reversalStatus: String
     )
 
     private data class CandleColumn(val x: Int, val direction: Int, val top: Int, val bottom: Int)
@@ -120,25 +121,43 @@ object CandleVision {
             -1 -> "предположительно красная"
             else -> "не определена"
         }
-        // Последние 10 групп-кандидатов. Без распознавания временной сетки нельзя
-        // достоверно утверждать, что каждая из них является закрытой свечой.
-        val recent = candles.dropLast(1).takeLast(10)
+        // Короткие соседние выборки показывают изменение цветового баланса,
+        // но не предсказывают следующую цену и не подтверждают закрытие свечей.
+        val prior = candles.dropLast(6).takeLast(5)
+        val recent = candles.dropLast(1).takeLast(5)
         val greenRecent = recent.count { it.direction > 0 }
         val redRecent = recent.count { it.direction < 0 }
         val trend = when {
-            recent.size < 5 -> "недостаточно наблюдений"
-            greenRecent >= redRecent + 3 -> "уклон вверх по цветам"
-            redRecent >= greenRecent + 3 -> "уклон вниз по цветам"
+            recent.size < 4 -> "недостаточно наблюдений"
+            greenRecent >= redRecent + 2 -> "уклон вверх по цветам"
+            redRecent >= greenRecent + 2 -> "уклон вниз по цветам"
             else -> "боковое / смешанное"
+        }
+        fun bias(items: List<CandleColumn>): Int {
+            val up = items.count { it.direction > 0 }
+            val down = items.count { it.direction < 0 }
+            return when {
+                items.size < 4 -> 0
+                up >= down + 2 -> 1
+                down >= up + 2 -> -1
+                else -> 0
+            }
+        }
+        val oldBias = bias(prior)
+        val newBias = bias(recent)
+        val reversal = when {
+            oldBias == 0 || newBias == 0 -> "нет подтверждения смены"
+            oldBias != newBias -> "возможная смена цветового уклона"
+            else -> "смена уклона не обнаружена"
         }
         val quality = when {
             candles.size >= 25 -> "экспериментальная • сверяйте с графиком"
             candles.size >= 10 -> "низкая • возможны пропуски и ложные объекты"
             else -> "недостаточная • свечи не подтверждены"
         }
-        return Result(green, red, lastDirection, quality, recent.size, trend)
+        return Result(green, red, lastDirection, quality, recent.size, trend, reversal)
     }
 
     private fun emptyResult(reason: String) =
-        Result(0, 0, "не определена", reason, 0, "нет данных")
+        Result(0, 0, "не определена", reason, 0, "нет данных", "нет данных")
 }
