@@ -215,7 +215,7 @@ class ScannerService : Service() {
         }
         updateStatus(
             headline + "\\n" +
-            "Кандидатов: ${vision.greenBars + vision.redBars}  |  Зелёных: ${vision.greenBars}  Красных: ${vision.redBars}\\n" +
+            "Визуальных кандидатов: ${vision.greenBars + vision.redBars}  |  Зелёных: ${vision.greenBars}  Красных: ${vision.redBars}\\n" +
             "Последняя группа: ${vision.lastDirection}\\n" +
             "BUY / SELL: ВЫКЛ."
         )
@@ -225,6 +225,8 @@ class ScannerService : Service() {
             "Смена уклона: ${vision.reversalStatus}\\n" +
             "Качество: ${vision.confidence}\\n" +
             "График: 10 сек / свеча\\n" +
+            "Фильтр: цвет + геометрия + непрерывность\\n" +
+            "Это кандидаты на свечи, не подтверждённые OHLC\\n" +
             "Закрытие свечей по времени не подтверждено\\n" +
             "Цены и RSI / EMA / MACD не подтверждены"
         )
