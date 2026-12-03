@@ -17,7 +17,10 @@ object CandleVision {
         val reversalStatus: String,
         val pattern: String,
         val patternDirection: String,
-        val visualCloses: List<Double>
+        val visualCloses: List<Double>,
+        val bodyCandidates: Int,
+        val wickCandidates: Int,
+        val wickSummary: String
     )
 
     private data class Column(val x: Int, val direction: Int, val top: Int, val bottom: Int) {
@@ -167,7 +170,55 @@ object CandleVision {
         }
         val pattern = detectPattern(candidates.takeLast(2), width)
         val visualCloses = candidates.map { -it.closeY.toDouble() }
-        return Result(green, red, lastDirection, quality, recent.size, trend, reversal, pattern.first, pattern.second, visualCloses)
+        val wickHits = candidates.count { candidate ->
+            hasWickNearBody(bytes, width, height, rowStride, pixelStride, candidate, excludedRect, top, bottom)
+        }
+        val wickSummary = when {
+            candidates.size < 3 -> "мало объектов для оценки теней"
+            wickHits == 0 -> "тени не найдены или неразличимы на скриншоте"
+            else -> "возможные тонкие линии рядом с телами: $wickHits из ${candidates.size}; требуется визуальная проверка"
+        }
+        return Result(green, red, lastDirection, quality, recent.size, trend, reversal, pattern.first, pattern.second, visualCloses, candidates.size, wickHits, wickSummary)
+    }
+
+    private fun hasWickNearBody(
+        bytes: ByteArray, width: Int, height: Int, rowStride: Int, pixelStride: Int,
+        body: Column, excludedRect: Rect?, chartTop: Int, chartBottom: Int
+    ): Boolean {
+        val x = body.x.coerceIn(0, width - 1)
+        fun isLinePixel(y: Int): Boolean {
+            if (y !in chartTop until chartBottom || y !in 0 until height) return false
+            if (excludedRect != null && x >= excludedRect.left && x < excludedRect.right &&
+                y >= excludedRect.top && y < excludedRect.bottom
+            ) return false
+            val index = y * rowStride + x * pixelStride
+            if (index < 0 || index + 2 >= bytes.size) return false
+            val r = bytes[index].toInt() and 0xff
+            val g = bytes[index + 1].toInt() and 0xff
+            val b = bytes[index + 2].toInt() and 0xff
+            val max = maxOf(r, g, b)
+            val min = minOf(r, g, b)
+            val colored = (g >= 100 && g - r >= 35 && g - b >= 20) ||
+                (r >= 115 && r - g >= 38 && r - b >= 25)
+            val neutral = max - min <= 32 && max in 55..220
+            return colored || neutral
+        }
+        fun hasShortSegment(from: Int, step: Int): Boolean {
+            var run = 0
+            var y = from
+            repeat(25) {
+                if (y !in chartTop until chartBottom) return false
+                if (isLinePixel(y)) {
+                    run++
+                    if (run >= 2) return true
+                } else if (run > 0) {
+                    return false
+                }
+                y += step
+            }
+            return false
+        }
+        return hasShortSegment(body.top - 1, -1) || hasShortSegment(body.bottom + 1, 1)
     }
 
     private fun detectPattern(items: List<Column>, screenWidth: Int): Pair<String, String> {
@@ -193,6 +244,6 @@ object CandleVision {
 
     private fun emptyResult(reason: String) = Result(
         0, 0, "не определена", reason, 0, "нет данных", "нет данных",
-        "Паттерн не распознан", "нет", emptyList()
+        "Паттерн не распознан", "нет", emptyList(), 0, 0, "нет данных"
     )
 }
