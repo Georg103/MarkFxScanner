@@ -20,7 +20,9 @@ object CandleVision {
         val visualCloses: List<Double>,
         val bodyCandidates: Int,
         val wickCandidates: Int,
-        val wickSummary: String
+        val wickSummary: String,
+        val volatilityStatus: String,
+        val bodyHeightSpread: String
     )
 
     private data class Column(val x: Int, val direction: Int, val top: Int, val bottom: Int) {
@@ -178,7 +180,20 @@ object CandleVision {
             wickHits == 0 -> "тени не найдены или неразличимы на скриншоте"
             else -> "возможные тонкие линии рядом с телами: $wickHits из ${candidates.size}; требуется визуальная проверка"
         }
-        return Result(green, red, lastDirection, quality, recent.size, trend, reversal, pattern.first, pattern.second, visualCloses, candidates.size, wickHits, wickSummary)
+        // Разброс высоты видимых тел в одном кадре — предварительная диагностика, не ATR.
+        val heights = candidates.takeLast(12).map { it.height }.sorted()
+        val medianBodyHeight = heights[heights.size / 2]
+        val minBodyHeight = heights.first()
+        val maxBodyHeight = heights.last()
+        val spreadRatio = (maxBodyHeight - minBodyHeight).toFloat() / medianBodyHeight.coerceAtLeast(1)
+        val bodyHeightSpread = "разброс по высоте видимых тел (пиксели)"
+        val volatilityStatus = when {
+            heights.size < 5 -> "недостаточно объектов"
+            spreadRatio >= 1.20f -> "ВЫСОКАЯ визуальная изменчивость • пауза"
+            spreadRatio >= 0.65f -> "ПОВЫШЕННАЯ визуальная изменчивость • осторожно"
+            else -> "низкая визуальная изменчивость"
+        }
+        return Result(green, red, lastDirection, quality, recent.size, trend, reversal, pattern.first, pattern.second, visualCloses, candidates.size, wickHits, wickSummary, volatilityStatus, bodyHeightSpread)
     }
 
     private fun hasWickNearBody(
@@ -244,6 +259,6 @@ object CandleVision {
 
     private fun emptyResult(reason: String) = Result(
         0, 0, "не определена", reason, 0, "нет данных", "нет данных",
-        "Паттерн не распознан", "нет", emptyList(), 0, 0, "нет данных"
+        "Паттерн не распознан", "нет", emptyList(), 0, 0, "нет данных", "недостаточно объектов", "нет данных"
     )
 }
