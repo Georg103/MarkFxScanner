@@ -227,6 +227,7 @@ class ScannerService : Service() {
             else -> "НЕ ОПРЕДЕЛЕНА"
         }
         val headline = when {
+            vision.bodyCandidates < 10 -> "НЕДОСТАТОЧНО ДАННЫХ ДЛЯ НАПРАВЛЕНИЯ"
             trend.contains("вверх") -> "ЦВЕТОВОЙ УКЛОН: ВВЕРХ ($strengthLabel)"
             trend.contains("вниз") -> "ЦВЕТОВОЙ УКЛОН: ВНИЗ ($strengthLabel)"
             trend.contains("боковое") -> "ДВИЖЕНИЕ: СМЕШАННОЕ"
@@ -258,12 +259,16 @@ class ScannerService : Service() {
             "Согласование: ${patternAgreement}\\n" +
             "Качество: ${vision.confidence}\\n" +
             "Кандидаты тел: ${vision.bodyCandidates}\\n" +
+            "Размер кадра: ${image.width} × ${image.height}px; stride: ${plane.rowStride}/${plane.pixelStride}\\n" +
+            "Область анализа: X 1–88%, Y 18–74% кадра\\n" +
+            "Исключение панели: ${overlayRect?.let { "${it.left},${it.top}–${it.right},${it.bottom}" } ?: "нет"}\\n" +
             "Возможные тени: ${vision.wickCandidates}\\n" +
             "Проверка теней: ${vision.wickSummary}\\n" +
             "Разброс размеров тел: ${vision.volatilityStatus}\\n" +
             "Разброс тел: ${vision.bodyHeightSpread}\\n" +
             "График: 10 сек / свеча\\n" +
             "Фильтр: цвет + геометрия + непрерывность; тени оцениваются отдельно\\n" +
+            "ВНИМАНИЕ: найденные объекты — кандидаты, не подтверждённые свечи\\n" +
             "Распознавание тел и теней экспериментальное; OHLC не подтверждены\\n" +
             "RSI / EMA / MACD: не рассчитываются без настоящих цен закрытия\\n" +
             "Свечи и OHLC ещё не подтверждены распознаванием\\n" +
