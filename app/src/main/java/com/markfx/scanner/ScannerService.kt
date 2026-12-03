@@ -71,7 +71,9 @@ class ScannerService : Service() {
             text = "☰ MARK FX SCANNER • ПЕРЕМЕСТИТЬ"
             textSize = 16f
             setTextColor(Color.CYAN)
-            setPadding(0, 4, 0, 10)
+            setPadding(12, 12, 12, 12)
+            setBackgroundColor(Color.rgb(28, 55, 68))
+            minWidth = 280
         }
         root.addView(dragHandle)
         root.addView(TextView(this).apply {
@@ -98,8 +100,8 @@ class ScannerService : Service() {
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply {
-            gravity = Gravity.TOP or Gravity.END
-            x = 20
+            gravity = Gravity.TOP or Gravity.LEFT
+            x = (resources.displayMetrics.widthPixels - 320).coerceAtLeast(0)
             y = 180
         }
         panel = root
@@ -119,7 +121,7 @@ class ScannerService : Service() {
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    params.x = (startX - (event.rawX - downRawX).toInt()).coerceAtLeast(0)
+                    params.x = (startX + (event.rawX - downRawX).toInt()).coerceAtLeast(0)
                     params.y = (startY + (event.rawY - downRawY).toInt()).coerceAtLeast(0)
                     runCatching { windowManager?.updateViewLayout(root, params) }
                     true
