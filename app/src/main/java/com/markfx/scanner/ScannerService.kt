@@ -194,14 +194,15 @@ class ScannerService : Service() {
 
     private fun analyzeFrame(image: Image) {
         val plane = image.planes.firstOrNull() ?: return
+        frameCount++
+
+        // Пропускаем кадры ДО копирования пикселей: это снижает лишние выделения памяти
+        // и нагрузку на CPU, не меняя частоту анализа (каждый третий кадр).
+        if (frameCount % 3 != 0) return
+
         val buffer = plane.buffer
         val bytes = ByteArray(buffer.remaining())
         buffer.get(bytes)
-        frameCount++
-
-        // UI обновляем реже, чтобы не перегружать главный поток на каждом кадре.
-        if (frameCount % 3 != 0) return
-
         val vision = CandleVision.analyze(bytes, image.width, image.height, plane.rowStride, plane.pixelStride)
         updateCapture("Захват активен • кадров: $frameCount")
         val trend = vision.recentTrend
