@@ -197,7 +197,7 @@ class ScannerService : Service() {
             "${vision.lastDirection}\n" +
             "Качество: ${vision.confidence}\n" +
             indicatorText + "\n" +
-            "ЭКСПЕРИМЕНТ: цены восстановлены по пикселям, не BUY/SELL."
+            "ЗАЩИТА: торговое направление отключено до точного распознавания свечей."
         )
     }
 
