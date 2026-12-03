@@ -154,7 +154,11 @@ object CandleVision {
         }
 
         val recentBias = bias(recent)
+        // Не показываем даже предварительный уклон, если найдено слишком мало объектов.
+        // Количество кандидатов само по себе не доказывает, что это настоящие свечи.
+        val enoughCandidatesForVisualRead = candidates.size >= 10
         val trend = when {
+            !enoughCandidatesForVisualRead -> "недостаточно подтверждённых визуальных объектов"
             recent.size < 4 -> "недостаточно наблюдений"
             recentBias > 0 -> "уклон вверх по цветам"
             recentBias < 0 -> "уклон вниз по цветам"
@@ -166,7 +170,7 @@ object CandleVision {
         val downRecent = recent.count { it.direction < 0 }
         val directionalDifference = kotlin.math.abs(upRecent - downRecent)
         val signalStrength = when {
-            recent.size < 4 || recentBias == 0 -> "не определена"
+            !enoughCandidatesForVisualRead || recent.size < 4 || recentBias == 0 -> "не определена"
             directionalDifference >= 4 -> "сильная визуальная согласованность"
             directionalDifference >= 3 -> "умеренная визуальная согласованность"
             else -> "слабая визуальная согласованность"
@@ -178,9 +182,9 @@ object CandleVision {
             else -> "смена уклона не обнаружена"
         }
         val quality = when {
-            candidates.size >= 25 -> "экспериментальная • проверяйте каждый объект"
-            candidates.size >= 10 -> "низкая • возможны пропуски и ложные объекты"
-            else -> "недостаточная • мало кандидатов"
+            candidates.size >= 25 -> "экспериментальная • кандидаты не подтверждены как свечи"
+            candidates.size >= 10 -> "низкая • возможны пропуски и посторонние объекты"
+            else -> "недостаточная • направление скрыто до накопления объектов"
         }
         val pattern = detectPattern(candidates.takeLast(2), width)
         val visualCloses = candidates.map { -it.closeY.toDouble() }
