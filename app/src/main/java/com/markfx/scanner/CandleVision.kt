@@ -1,8 +1,8 @@
 package com.markfx.scanner
 
 /**
- * Экспериментальное распознавание цветных тел свечей по изображению экрана.
- * Координаты пикселей не являются рыночными ценами и не используются для RSI/EMA/MACD.
+ * Экспериментальный визуальный фильтр цветных объектов на графике.
+ * Он не восстанавливает OHLC/цену и не подтверждает закрытие свечей.
  */
 object CandleVision {
     data class Result(
@@ -15,14 +15,16 @@ object CandleVision {
         val reversalStatus: String
     )
 
-    private data class CandleColumn(val x: Int, val direction: Int, val top: Int, val bottom: Int)
+    private data class CandleColumn(val x: Int, val direction: Int, val top: Int, val bottom: Int) {
+        val height: Int get() = bottom - top + 1
+    }
 
     fun analyze(bytes: ByteArray, width: Int, height: Int, rowStride: Int, pixelStride: Int): Result {
         if (width <= 0 || height <= 0 || rowStride <= 0 || pixelStride < 4) {
             return emptyResult("нет корректного кадра")
         }
 
-        // Область графика: исключаем верхнюю панель браузера и нижние индикаторы.
+        // Приблизительная зона графика; окно сканера лучше держать за её пределами.
         val left = (width * 0.01f).toInt()
         val right = (width * 0.88f).toInt()
         val top = (height * 0.18f).toInt()
@@ -31,22 +33,17 @@ object CandleVision {
 
         val columns = ArrayList<CandleColumn>()
         for (x in left until right) {
-            var bestDirection = 0
-            var bestTop = bottom
-            var bestBottom = top
-            var bestRun = 0
+            var best: CandleColumn? = null
             var runDirection = 0
             var runStart = -1
             var previousY = -2
 
             fun finishRun(endY: Int) {
+                if (runDirection == 0 || runStart < 0) return
                 val length = endY - runStart + 1
-                // Отбрасываем тонкие линии индикаторов и одиночные шумовые пиксели.
-                if (runDirection != 0 && length >= 8 && length > bestRun) {
-                    bestRun = length
-                    bestDirection = runDirection
-                    bestTop = runStart
-                    bestBottom = endY
+                // Отбрасываем короткие цветные штрихи и слишком длинные вертикальные линии.
+                if (length in 8..190 && (best == null || length > best!!.height)) {
+                    best = CandleColumn(x, runDirection, runStart, endY)
                 }
             }
 
@@ -57,74 +54,85 @@ object CandleVision {
                 val g = bytes[index + 1].toInt() and 0xff
                 val b = bytes[index + 2].toInt() and 0xff
                 val direction = when {
-                    g > 105 && g > r * 1.30 && g > b * 1.10 -> 1
-                    r > 125 && r > g * 1.30 && r > b * 1.12 -> -1
+                    g >= 105 && g > r * 1.32 && g > b * 1.12 -> 1
+                    r >= 125 && r > g * 1.32 && r > b * 1.14 -> -1
                     else -> 0
                 }
-                if (direction == runDirection && direction != 0 && y == previousY + 1) {
+
+                if (direction != 0 && direction == runDirection && y == previousY + 1) {
                     previousY = y
                 } else {
-                    if (runDirection != 0) finishRun(previousY)
+                    finishRun(previousY)
                     runDirection = direction
                     runStart = if (direction != 0) y else -1
                     previousY = y
                 }
             }
-            if (runDirection != 0) finishRun(previousY)
-            if (bestRun >= 8) columns.add(CandleColumn(x, bestDirection, bestTop, bestBottom))
+            finishRun(previousY)
+            best?.let { columns.add(it) }
         }
 
         if (columns.isEmpty()) return emptyResult("цветные тела не найдены")
 
-        // Объединяем только соседние столбцы одного цвета. Широкие полосы отсекаем.
-        val candles = ArrayList<CandleColumn>()
-        var firstX = -1
-        var lastX = -1
-        var groupTop = bottom
-        var groupBottom = top
-        var groupDirection = 0
-        var hasGroup = false
+        // Группируем только непрерывные соседние столбцы одного цвета.
+        val candidates = ArrayList<CandleColumn>()
+        var group = ArrayList<CandleColumn>()
+
+        fun median(values: List<Int>): Int {
+            val sorted = values.sorted()
+            return sorted[sorted.size / 2]
+        }
 
         fun finishGroup() {
-            if (!hasGroup) return
-            val objectWidth = lastX - firstX + 1
-            val objectHeight = groupBottom - groupTop + 1
-            if (objectWidth in 2..18 && objectHeight in 8..260) {
-                candles.add(CandleColumn(lastX, groupDirection, groupTop, groupBottom))
+            if (group.isEmpty()) return
+            val objectWidth = group.size
+            val heights = group.map { it.height }
+            val medianHeight = median(heights)
+            val medianTop = median(group.map { it.top })
+            val medianBottom = median(group.map { it.bottom })
+            val topSpread = group.maxOf { kotlin.math.abs(it.top - medianTop) }
+            val bottomSpread = group.maxOf { kotlin.math.abs(it.bottom - medianBottom) }
+            val heightSpread = group.maxOf { kotlin.math.abs(it.height - medianHeight) }
+            val compactShape = topSpread <= maxOf(12, medianHeight / 2) &&
+                bottomSpread <= maxOf(12, medianHeight / 2) &&
+                heightSpread <= maxOf(16, medianHeight / 2)
+
+            // Отсекаем длинные горизонтальные линии, одиночные пиксели и рыхлые объекты.
+            if (objectWidth in 2..16 &&
+                medianHeight in 8..190 &&
+                group.size.toFloat() / objectWidth >= 0.90f &&
+                compactShape
+            ) {
+                candidates.add(
+                    CandleColumn(group.last().x, group.first().direction, medianTop, medianBottom)
+                )
             }
+            group = ArrayList()
         }
 
         for (column in columns) {
-            val joins = hasGroup && column.direction == groupDirection && column.x - lastX <= 2
-            if (!joins) {
-                finishGroup()
-                firstX = column.x
-                groupDirection = column.direction
-                groupTop = column.top
-                groupBottom = column.bottom
-                hasGroup = true
-            } else {
-                groupTop = minOf(groupTop, column.top)
-                groupBottom = maxOf(groupBottom, column.bottom)
-            }
-            lastX = column.x
+            val previous = group.lastOrNull()
+            val joins = previous != null &&
+                column.direction == previous.direction &&
+                column.x - previous.x == 1
+            if (!joins) finishGroup()
+            group.add(column)
         }
         finishGroup()
 
-        if (candles.isEmpty()) return emptyResult("кандидаты не прошли фильтр формы")
+        if (candidates.isEmpty()) return emptyResult("объекты отсеяны геометрическим фильтром")
 
-        val green = candles.count { it.direction > 0 }
-        val red = candles.count { it.direction < 0 }
-        // Последняя видимая группа считается текущей только как визуальное предположение.
-        val lastDirection = when (candles.last().direction) {
+        val green = candidates.count { it.direction > 0 }
+        val red = candidates.count { it.direction < 0 }
+        val lastDirection = when (candidates.last().direction) {
             1 -> "предположительно зелёная"
             -1 -> "предположительно красная"
             else -> "не определена"
         }
-        // Короткие соседние выборки показывают изменение цветового баланса,
-        // но не предсказывают следующую цену и не подтверждают закрытие свечей.
-        val prior = candles.dropLast(6).takeLast(5)
-        val recent = candles.dropLast(1).takeLast(5)
+
+        // Баланс цветов — только описание видимых кандидатов, не прогноз следующей цены.
+        val prior = candidates.dropLast(6).takeLast(5)
+        val recent = candidates.dropLast(1).takeLast(5)
         val greenRecent = recent.count { it.direction > 0 }
         val redRecent = recent.count { it.direction < 0 }
         val trend = when {
@@ -133,16 +141,18 @@ object CandleVision {
             redRecent >= greenRecent + 2 -> "уклон вниз по цветам"
             else -> "боковое / смешанное"
         }
+
         fun bias(items: List<CandleColumn>): Int {
+            if (items.size < 4) return 0
             val up = items.count { it.direction > 0 }
             val down = items.count { it.direction < 0 }
             return when {
-                items.size < 4 -> 0
                 up >= down + 2 -> 1
                 down >= up + 2 -> -1
                 else -> 0
             }
         }
+
         val oldBias = bias(prior)
         val newBias = bias(recent)
         val reversal = when {
@@ -151,9 +161,9 @@ object CandleVision {
             else -> "смена уклона не обнаружена"
         }
         val quality = when {
-            candles.size >= 25 -> "экспериментальная • сверяйте с графиком"
-            candles.size >= 10 -> "низкая • возможны пропуски и ложные объекты"
-            else -> "недостаточная • свечи не подтверждены"
+            candidates.size >= 25 -> "экспериментальная • проверяйте каждый объект"
+            candidates.size >= 10 -> "низкая • возможны пропуски и ложные объекты"
+            else -> "недостаточная • мало кандидатов"
         }
         return Result(green, red, lastDirection, quality, recent.size, trend, reversal)
     }
