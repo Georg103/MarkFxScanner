@@ -218,13 +218,13 @@ class ScannerService : Service() {
         )
         updateCapture("Захват активен • кадров: $frameCount")
         val trend = vision.recentTrend
+        // Разброс размеров тел — только диагностическая заметка и не должен
+        // перекрывать основное направление, иначе панель почти всегда показывает предупреждение.
         val headline = when {
-            vision.volatilityStatus.contains("сильный разброс") -> "ПРОВЕРЬ: СИЛЬНО РАЗЛИЧАЮТСЯ РАЗМЕРЫ ТЕЛ"
-            vision.volatilityStatus.contains("умеренный разброс") -> "РАЗМЕРЫ ТЕЛ УМЕРЕННО РАЗЛИЧАЮТСЯ"
-            vision.reversalStatus.contains("возможная смена") -> "ВОЗМОЖНА СМЕНА УКЛОНА"
             trend.contains("вверх") -> "ЦВЕТОВОЙ УКЛОН: ВВЕРХ"
             trend.contains("вниз") -> "ЦВЕТОВОЙ УКЛОН: ВНИЗ"
             trend.contains("боковое") -> "ДВИЖЕНИЕ: СМЕШАННОЕ"
+            vision.reversalStatus.contains("возможная смена") -> "ВОЗМОЖНА СМЕНА УКЛОНА"
             else -> "НЕТ НАДЁЖНОГО НАПРАВЛЕНИЯ"
         }
         updateStatus(
