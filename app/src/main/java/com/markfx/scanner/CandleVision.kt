@@ -1,5 +1,7 @@
 package com.markfx.scanner
 
+import android.graphics.Rect
+
 /**
  * Экспериментальный анализ видимых цветных тел на скриншоте.
  * Не восстанавливает OHLC, тени, цену или факт закрытия свечи.
@@ -24,7 +26,7 @@ object CandleVision {
         val closeY: Int get() = if (direction > 0) top else bottom
     }
 
-    fun analyze(bytes: ByteArray, width: Int, height: Int, rowStride: Int, pixelStride: Int): Result {
+    fun analyze(bytes: ByteArray, width: Int, height: Int, rowStride: Int, pixelStride: Int, excludedRect: Rect? = null): Result {
         if (width <= 0 || height <= 0 || rowStride < width * pixelStride || pixelStride < 4 ||
             bytes.size < (height - 1) * rowStride + (width - 1) * pixelStride + 3
         ) return emptyResult("кадр неполный или некорректный")
@@ -38,6 +40,10 @@ object CandleVision {
 
         val columns = ArrayList<Column>()
         for (x in left until right) {
+            // Не анализируем вертикальные столбцы под собственной плавающей панелью.
+            if (excludedRect != null && x >= excludedRect.left && x < excludedRect.right &&
+                excludedRect.bottom > top && excludedRect.top < bottom
+            ) continue
             var best: Column? = null
             var runDirection = 0
             var runStart = -1
