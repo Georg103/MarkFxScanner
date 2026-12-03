@@ -200,14 +200,15 @@ class ScannerService : Service() {
         frameCount++
 
         // UI обновляем реже, чтобы не перегружать главный поток на каждом кадре.
-        if (frameCount % 8 != 0) return
+        if (frameCount % 3 != 0) return
 
         val vision = CandleVision.analyze(bytes, image.width, image.height, plane.rowStride, plane.pixelStride)
         updateCapture("Захват активен • кадров: $frameCount")
         val trend = vision.recentTrend
         val headline = when {
-            trend.contains("вверх") -> "ПРЕДВАРИТЕЛЬНЫЙ УКЛОН: ВВЕРХ"
-            trend.contains("вниз") -> "ПРЕДВАРИТЕЛЬНЫЙ УКЛОН: ВНИЗ"
+            vision.reversalStatus.contains("возможная смена") -> "ВОЗМОЖНА СМЕНА УКЛОНА"
+            trend.contains("вверх") -> "ЦВЕТОВОЙ УКЛОН: ВВЕРХ"
+            trend.contains("вниз") -> "ЦВЕТОВОЙ УКЛОН: ВНИЗ"
             trend.contains("боковое") -> "ДВИЖЕНИЕ: СМЕШАННОЕ"
             else -> "НЕТ НАДЁЖНОГО НАПРАВЛЕНИЯ"
         }
@@ -220,6 +221,7 @@ class ScannerService : Service() {
         updateDetails(
             "Последние группы: ${vision.recentCount}\\n" +
             "Цветовой уклон: ${vision.recentTrend}\\n" +
+            "Смена уклона: ${vision.reversalStatus}\\n" +
             "Качество: ${vision.confidence}\\n" +
             "График: 10 сек / свеча\\n" +
             "Закрытие свечей по времени не подтверждено\\n" +
