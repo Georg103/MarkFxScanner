@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.Rect
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
@@ -206,7 +207,15 @@ class ScannerService : Service() {
         val buffer = plane.buffer
         val bytes = ByteArray(buffer.remaining())
         buffer.get(bytes)
-        val vision = CandleVision.analyze(bytes, image.width, image.height, plane.rowStride, plane.pixelStride)
+        // Координаты собственной панели на экране исключаются из анализа графика.
+        val overlayRect = panel?.let { view ->
+            val location = IntArray(2)
+            view.getLocationOnScreen(location)
+            Rect(location[0], location[1], location[0] + view.width, location[1] + view.height)
+        }
+        val vision = CandleVision.analyze(
+            bytes, image.width, image.height, plane.rowStride, plane.pixelStride, overlayRect
+        )
         updateCapture("Захват активен • кадров: $frameCount")
         val trend = vision.recentTrend
         val headline = when {
