@@ -211,7 +211,8 @@ class ScannerService : Service() {
     }
 
     private fun updateStatus(message: String) {
-        statusText?.post { statusText?.text = message }
+        val readable = message.replace("\\n", "\n")
+        statusText?.post { statusText?.text = readable }
     }
 
     private fun createNotificationChannel() {
