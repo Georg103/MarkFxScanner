@@ -1,8 +1,7 @@
 package com.markfx.scanner
 
-/**
- * Экспериментально выделяет цветные свечные группы на скриншоте.
- * Значения close являются координатами пикселей, а не рыночными ценами.
+/** Pixel-level candle-body detector for the portrait desktop web chart.
+ * Returned closes are inverted screen Y coordinates, NOT market prices.
  */
 object CandleVision {
     data class Result(
@@ -13,104 +12,115 @@ object CandleVision {
         val closes: List<Double>
     )
 
-    private data class Column(val x: Int, val direction: Int, val minY: Int, val maxY: Int)
+    private data class CandleColumn(val x: Int, val direction: Int, val top: Int, val bottom: Int)
 
     fun analyze(bytes: ByteArray, width: Int, height: Int, rowStride: Int, pixelStride: Int): Result {
-        if (width <= 0 || height <= 0 || rowStride <= 0 || pixelStride < 3) return emptyResult("нет данных изображения")
+        if (width <= 0 || height <= 0 || rowStride <= 0 || pixelStride < 4) {
+            return emptyResult("нет корректного кадра")
+        }
+
+        // Approximate plot bounds for the user's portrait Chrome desktop layout.
+        // Browser header, trading controls and lower indicator panes are excluded.
         val left = (width * 0.01).toInt()
-        val right = (width * 0.82).toInt()
-        val top = (height * 0.285).toInt()
-        val bottom = (height * 0.435).toInt()
-        if (bottom <= top || right <= left) return emptyResult("неверная область графика")
+        val right = (width * 0.88).toInt()
+        val top = (height * 0.18).toInt()
+        val bottom = (height * 0.74).toInt()
+        if (right <= left || bottom <= top) return emptyResult("неверная область экрана")
 
-        val xStep = (width / 700).coerceAtLeast(1)
-        val yStep = (height / 700).coerceAtLeast(1)
-        val columns = ArrayList<Column>()
-        var x = left
-        while (x < right) {
-            var red = 0
-            var green = 0
-            var minY = bottom
-            var maxY = top
-            var y = top
-            while (y < bottom) {
-                val index = y * rowStride + x * pixelStride
-                if (index >= 0 && index + 2 < bytes.size) {
-                    val r = bytes[index].toInt() and 0xff
-                    val g = bytes[index + 1].toInt() and 0xff
-                    val b = bytes[index + 2].toInt() and 0xff
-                    if (g > 105 && g > r * 1.28 && g > b * 1.08) {
-                        green++
-                        minY = minOf(minY, y)
-                        maxY = maxOf(maxY, y)
-                    }
-                    if (r > 130 && r > g * 1.28 && r > b * 1.12) {
-                        red++
-                        minY = minOf(minY, y)
-                        maxY = maxOf(maxY, y)
-                    }
+        val columns = ArrayList<CandleColumn>()
+        for (x in left until right) {
+            var bestDirection = 0
+            var bestTop = bottom
+            var bestBottom = top
+            var bestRun = 0
+            var runDirection = 0
+            var runStart = -1
+            var previousY = -2
+
+            fun finishRun(endY: Int) {
+                val length = endY - runStart + 1
+                if (runDirection != 0 && length >= 5 && length > bestRun) {
+                    bestRun = length
+                    bestDirection = runDirection
+                    bestTop = runStart
+                    bestBottom = endY
                 }
-                y += yStep
             }
-            val direction = when {
-                green >= 2 && green > red * 1.25 -> 1
-                red >= 2 && red > green * 1.25 -> -1
-                else -> 0
-            }
-            if (direction != 0) columns.add(Column(x, direction, minY, maxY))
-            x += xStep
-        }
-        if (columns.isEmpty()) return emptyResult("цветные свечи не найдены в выбранной области")
 
-        val closes = ArrayList<Double>()
-        var groupDirection = 0
-        var groupLastX = -1
-        var groupMinY = bottom
-        var groupMaxY = top
-        fun finishGroup() {
-            if (groupDirection != 0) {
-                val closeY = if (groupDirection > 0) groupMinY else groupMaxY
-                closes.add(-closeY.toDouble())
+            for (y in top until bottom) {
+                val index = y * rowStride + x * pixelStride
+                if (index < 0 || index + 2 >= bytes.size) continue
+                val r = bytes[index].toInt() and 0xff
+                val g = bytes[index + 1].toInt() and 0xff
+                val b = bytes[index + 2].toInt() and 0xff
+                val direction = when {
+                    g > 105 && g > r * 1.28 && g > b * 1.08 -> 1
+                    r > 125 && r > g * 1.28 && r > b * 1.12 -> -1
+                    else -> 0
+                }
+
+                if (direction == runDirection && direction != 0 && y == previousY + 1) {
+                    previousY = y
+                } else {
+                    if (runDirection != 0) finishRun(previousY)
+                    runDirection = direction
+                    runStart = if (direction != 0) y else -1
+                    previousY = y
+                }
             }
+            if (runDirection != 0) finishRun(previousY)
+            if (bestRun >= 5) columns.add(CandleColumn(x, bestDirection, bestTop, bestBottom))
         }
+
+        if (columns.isEmpty()) return emptyResult("цветные тела свечей не найдены в области графика")
+
+        // Merge neighboring columns into candle bodies; thin EMA traces are filtered by run height.
+        val candles = ArrayList<CandleColumn>()
+        var lastX = -1
+        var groupTop = bottom
+        var groupBottom = top
+        var groupDirection = 0
+        var hasGroup = false
+
+        fun finishGroup() {
+            if (hasGroup) candles.add(CandleColumn(lastX, groupDirection, groupTop, groupBottom))
+        }
+
         for (column in columns) {
-            val sameGroup = column.direction == groupDirection && groupDirection != 0 &&
-                column.x - groupLastX <= xStep * 4
-            if (!sameGroup) {
+            val joins = hasGroup && column.direction == groupDirection && column.x - lastX <= 4
+            if (!joins) {
                 finishGroup()
                 groupDirection = column.direction
-                groupMinY = column.minY
-                groupMaxY = column.maxY
+                groupTop = column.top
+                groupBottom = column.bottom
+                hasGroup = true
             } else {
-                groupMinY = minOf(groupMinY, column.minY)
-                groupMaxY = maxOf(groupMaxY, column.maxY)
+                groupTop = minOf(groupTop, column.top)
+                groupBottom = maxOf(groupBottom, column.bottom)
             }
-            groupLastX = column.x
+            lastX = column.x
         }
         finishGroup()
 
-        val greenBars = countDirectionGroups(columns, 1, xStep)
-        val redBars = countDirectionGroups(columns, -1, xStep)
-        val lastDirection = when (columns.lastOrNull()?.direction) {
-            1 -> "последняя найденная свеча зелёная"
-            -1 -> "последняя найденная свеча красная"
-            else -> "направление не определено"
+        val green = candles.count { it.direction > 0 }
+        val red = candles.count { it.direction < 0 }
+        val closes = candles.map { candle ->
+            -(if (candle.direction > 0) candle.top else candle.bottom).toDouble()
+        }.takeLast(120)
+
+        val lastDirection = when (candles.lastOrNull()?.direction) {
+            1 -> "последнее распознанное тело зелёное"
+            -1 -> "последнее распознанное тело красное"
+            else -> "последнее тело не определено"
         }
-        val confidence = if (closes.size >= 35) "низкая: расчёт по координатам свечей" else "недостаточно свечей: нужно минимум 35"
-        return Result(greenBars, redBars, lastDirection, confidence, closes.takeLast(80))
+        val quality = when {
+            candles.size >= 35 -> "экспериментально: тела найдены, рыночные цены не распознаны"
+            candles.size >= 10 -> "низкая: найдено мало тел свечей"
+            else -> "очень низкая: возможны цветовые помехи"
+        }
+        return Result(green, red, lastDirection, quality, closes)
     }
 
-    private fun countDirectionGroups(columns: List<Column>, direction: Int, xStep: Int): Int {
-        var count = 0
-        var lastX = -1
-        for (column in columns) {
-            if (column.direction == direction) {
-                if (lastX < 0 || column.x - lastX > xStep * 4) count++
-                lastX = column.x
-            } else lastX = -1
-        }
-        return count
-    }
-
-    private fun emptyResult(reason: String) = Result(0, 0, "не определено", reason, emptyList())
+    private fun emptyResult(reason: String) =
+        Result(0, 0, "не определено", reason, emptyList())
 }
