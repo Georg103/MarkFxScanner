@@ -48,6 +48,8 @@ class ScannerService : Service() {
     private var frameCount = 0
     @Volatile private var priceScaleText = "ожидаем чтение ценовой шкалы"
     @Volatile private var lastDetailsText = "Детали появятся после анализа кадра"
+    @Volatile private var lastRenderedDetails = ""
+    @Volatile private var priceOcrRunning = false
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         createNotificationChannel()
@@ -247,11 +249,19 @@ class ScannerService : Service() {
         updateDetails(lastDetailsText)
 
         // OCR выполняется периодически, а не на каждом кадре, чтобы не перегружать устройство.
-        if (frameCount % 15 == 0) {
+        if (frameCount % 90 == 0 && !priceOcrRunning) {
+            priceOcrRunning = true
             PriceScaleReader.read(bytes, image.width, image.height, plane.rowStride, plane.pixelStride) { recognized ->
-                priceScaleText = recognized
-                updateDetails(lastDetailsText + "\\nЦеновая шкала OCR: " + recognized +
-                    "\\nЭто подписи шкалы, не подтверждённая текущая цена")
+                priceOcrRunning = false
+                if (recognized != priceScaleText) {
+                    priceScaleText = recognized
+                    lastDetailsText = lastDetailsText.substringBefore("Ценовая шкала OCR:") +
+                        "Ценовая шкала OCR: " + recognized + "\\n" +
+                        "Это подписи шкалы, не подтверждённая текущая цена\\n" +
+                        "RSI / EMA / MACD: нет достоверных цен закрытия для расчёта\\n" +
+                        "BUY / SELL автоматически не выдаются"
+                    updateDetails(lastDetailsText)
+                }
             }
         }
     }
@@ -262,8 +272,13 @@ class ScannerService : Service() {
     }
 
     private fun updateDetails(message: String) {
+        // Не присваиваем TextView тот же текст на каждом кадре: это вызывает мигание.
+        if (message == lastRenderedDetails) return
+        lastRenderedDetails = message
         val readable = message.replace("\\n", "\n")
-        detailText?.post { detailText?.text = readable }
+        detailText?.post {
+            if (detailText?.text?.toString() != readable) detailText?.text = readable
+        }
     }
 
     private fun updateCapture(message: String) {
