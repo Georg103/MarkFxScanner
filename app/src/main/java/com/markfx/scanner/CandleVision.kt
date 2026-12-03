@@ -12,7 +12,9 @@ object CandleVision {
         val confidence: String,
         val recentCount: Int,
         val recentTrend: String,
-        val reversalStatus: String
+        val reversalStatus: String,
+        val pattern: String,
+        val patternDirection: String
     )
 
     private data class CandleColumn(val x: Int, val direction: Int, val top: Int, val bottom: Int) {
@@ -165,9 +167,47 @@ object CandleVision {
             candidates.size >= 10 -> "низкая • возможны пропуски и ложные объекты"
             else -> "недостаточная • мало кандидатов"
         }
-        return Result(green, red, lastDirection, quality, recent.size, trend, reversal)
+        val patternResult = detectPattern(candidates.takeLast(2))
+        return Result(
+            green, red, lastDirection, quality, recent.size, trend, reversal,
+            patternResult.first, patternResult.second
+        )
+    }
+
+    /**
+     * Detects only simple body-based formations from visible colored rectangles.
+     * Wicks, exact OHLC and candle close times are unavailable, so results remain tentative.
+     */
+    private fun detectPattern(items: List<CandleColumn>): Pair<String, String> {
+        if (items.size < 2) return "Недостаточно объектов для паттерна" to "нет"
+
+        val previous = items[items.lastIndex - 1]
+        val current = items.last()
+        val previousHeight = previous.height
+        val currentHeight = current.height
+
+        if (previous.direction < 0 && current.direction > 0 &&
+            current.top <= previous.top && current.bottom >= previous.bottom
+        ) {
+            return "Возможное бычье поглощение (по видимым телам)" to "вверх"
+        }
+        if (previous.direction > 0 && current.direction < 0 &&
+            current.top <= previous.top && current.bottom >= previous.bottom
+        ) {
+            return "Возможное медвежье поглощение (по видимым телам)" to "вниз"
+        }
+        if (current.top >= previous.top && current.bottom <= previous.bottom &&
+            currentHeight < previousHeight
+        ) {
+            return "Возможный внутренний бар (по видимым телам)" to "нейтрально"
+        }
+        if (currentHeight <= 10) {
+            return "Возможное малое тело; доджи не подтверждён" to "нейтрально"
+        }
+        return "Выраженный свечной паттерн не распознан" to "нет"
     }
 
     private fun emptyResult(reason: String) =
-        Result(0, 0, "не определена", reason, 0, "нет данных", "нет данных")
+        Result(0, 0, "не определена", reason, 0, "нет данных", "нет данных",
+            "Паттерн не распознан", "нет")
 }
