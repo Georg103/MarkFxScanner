@@ -185,13 +185,17 @@ object CandleVision {
         val medianBodyHeight = heights[heights.size / 2]
         val minBodyHeight = heights.first()
         val maxBodyHeight = heights.last()
-        val spreadRatio = (maxBodyHeight - minBodyHeight).toFloat() / medianBodyHeight.coerceAtLeast(1)
-        val bodyHeightSpread = "разброс по высоте видимых тел (пиксели)"
+        val deviations = heights.map { kotlin.math.abs(it - medianBodyHeight) }.sorted()
+        val medianAbsoluteDeviation = deviations[deviations.size / 2]
+        val robustSpread = medianAbsoluteDeviation.toFloat() / medianBodyHeight.coerceAtLeast(1)
+        val bodyHeightSpread = "мин. ${minBodyHeight}px • медиана ${medianBodyHeight}px • макс. ${maxBodyHeight}px • MAD ${medianAbsoluteDeviation}px"
+        // Это разброс размеров тел-кандидатов на всём видимом графике, не текущая волатильность.
+        // MAD устойчивее к одному случайному крупному объекту, чем разница max-min.
         val volatilityStatus = when {
-            heights.size < 5 -> "недостаточно объектов"
-            spreadRatio >= 1.20f -> "ВЫСОКАЯ визуальная изменчивость • пауза"
-            spreadRatio >= 0.65f -> "ПОВЫШЕННАЯ визуальная изменчивость • осторожно"
-            else -> "низкая визуальная изменчивость"
+            heights.size < 7 -> "мало объектов для оценки разброса"
+            robustSpread >= 0.50f -> "сильный разброс размеров тел — проверь график"
+            robustSpread >= 0.25f -> "умеренный разброс размеров тел"
+            else -> "разброс размеров тел небольшой"
         }
         return Result(green, red, lastDirection, quality, recent.size, trend, reversal, pattern.first, pattern.second, visualCloses, candidates.size, wickHits, wickSummary, volatilityStatus, bodyHeightSpread)
     }
