@@ -42,6 +42,7 @@ class ScannerService : Service() {
     private var captureThread: HandlerThread? = null
     private var captureHandler: Handler? = null
     private var frameCount = 0
+    @Volatile private var priceScaleText = "ожидаем чтение ценовой шкалы"
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         createNotificationChannel()
@@ -186,6 +187,17 @@ class ScannerService : Service() {
         if (frameCount % 8 != 0) return
 
         val vision = CandleVision.analyze(bytes, image.width, image.height, plane.rowStride, plane.pixelStride)
+        if (frameCount % 40 == 0) {
+            PriceScaleReader.read(bytes, image.width, image.height, plane.rowStride, plane.pixelStride) { text ->
+                priceScaleText = text
+                updateStatus(
+                    "СИГНАЛ: НЕТ ДАННЫХ\\n" +
+                    "Свечей-кандидатов: ${vision.closes.size}\\n" +
+                    "Цены справа (OCR): $priceScaleText\\n" +
+                    "BUY / SELL: ОТКЛЮЧЕНЫ"
+                )
+            }
+        }
         updateStatus(
             "СИГНАЛ: НЕТ ДАННЫХ\n" +
             "Причина: цены свечей пока не распознаны\n" +
