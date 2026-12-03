@@ -104,13 +104,10 @@ class ScannerService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.LEFT
-            // Start at the left edge so every control remains visible.
             x = 0
             y = 100
         }
         panel = root
-
-        // Перетаскивание панели за верхнюю строку.
         var downRawX = 0f
         var downRawY = 0f
         var startX = 0
@@ -148,7 +145,6 @@ class ScannerService : Service() {
             stopSelf()
             return
         }
-
         captureThread = HandlerThread("MarkFxFrameReader").also { it.start() }
         captureHandler = Handler(captureThread!!.looper)
         imageReader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
@@ -160,22 +156,14 @@ class ScannerService : Service() {
                 image.close()
             }
         }, captureHandler)
-
         val callback = object : MediaProjection.Callback() {
-            override fun onStop() {
-                stopSelf()
-            }
+            override fun onStop() { stopSelf() }
         }
         projection?.registerCallback(callback, captureHandler)
         virtualDisplay = projection?.createVirtualDisplay(
-            "MarkFxScreenCapture",
-            width,
-            height,
-            metrics.densityDpi,
+            "MarkFxScreenCapture", width, height, metrics.densityDpi,
             DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-            imageReader?.surface,
-            null,
-            captureHandler
+            imageReader?.surface, null, captureHandler
         )
         updateStatus("Захват включён • ждём кадры")
     }
@@ -185,21 +173,31 @@ class ScannerService : Service() {
         val buffer = plane.buffer
         val bytes = ByteArray(buffer.remaining())
         buffer.get(bytes)
-
         frameCount++
-        val result = CandleVision.analyze(
-            bytes = bytes,
-            width = image.width,
-            height = image.height,
-            rowStride = plane.rowStride,
-            pixelStride = plane.pixelStride
-        )
+        val vision = CandleVision.analyze(bytes, image.width, image.height, plane.rowStride, plane.pixelStride)
+        val analysis = TechnicalAnalysis.analyze(vision.closes)
+        val indicatorText = if (analysis.rsi14 == null) {
+            "Индикаторы: нужны 35+ распознанных свечей"
+        } else {
+            "RSI 14: %.1f | EMA 9: %.1f | EMA 21: %.1f\n".format(
+                analysis.rsi14, analysis.ema9, analysis.ema21
+            ) +
+            "MACD: %.2f | Signal: %.2f | Hist: %.2f\n".format(
+                analysis.macd, analysis.macdSignal, analysis.macdHistogram
+            ) +
+            "Условное направление: " + when (analysis.signal) {
+                TechnicalAnalysis.Signal.UP -> "ВВЕРХ"
+                TechnicalAnalysis.Signal.DOWN -> "ВНИЗ"
+                TechnicalAnalysis.Signal.NONE -> "НЕТ СОВПАДЕНИЯ"
+            } + "\n" + analysis.explanation
+        }
         updateStatus(
             "Кадров: $frameCount\n" +
-            "Предположительно свечей: зелёных ${result.greenBars}, красных ${result.redBars}\n" +
-            "${result.lastDirection}\n" +
-            "Качество: ${result.confidence}\n" +
-            "RSI / EMA / MACD пока не считываются. BUY/SELL отключены."
+            "Распознано свечных групп: ${vision.closes.size} (зелёных ${vision.greenBars}, красных ${vision.redBars})\n" +
+            "${vision.lastDirection}\n" +
+            "Качество: ${vision.confidence}\n" +
+            indicatorText + "\n" +
+            "ЭКСПЕРИМЕНТ: цены восстановлены по пикселям, не BUY/SELL."
         )
     }
 
