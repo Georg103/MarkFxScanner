@@ -174,29 +174,32 @@ class ScannerService : Service() {
         val bytes = ByteArray(buffer.remaining())
         buffer.get(bytes)
         frameCount++
+
         val vision = CandleVision.analyze(bytes, image.width, image.height, plane.rowStride, plane.pixelStride)
-        val analysis = TechnicalAnalysis.analyze(vision.closes)
-        val indicatorText = if (analysis.rsi14 == null) {
-            "Индикаторы: нужны 35+ распознанных свечей"
+        val enoughCandles = vision.closes.size >= 35 && !vision.confidence.startsWith("недостаточно")
+
+        // Индикаторы пока считаются по координатам пикселей, а не по рыночным ценам.
+        // Поэтому запрещаем вывод направления, пока распознавание свечей не подтверждено.
+        val analysis = if (enoughCandles) TechnicalAnalysis.analyze(vision.closes) else null
+        val indicatorText = if (analysis == null) {
+            "АНАЛИЗ НЕ ГОТОВ: найдено свечей ${vision.closes.size}, нужно минимум 35"
         } else {
-            "RSI 14: %.1f | EMA 9: %.1f | EMA 21: %.1f\n".format(
+            "RSI 14: %.1f | EMA 9: %.1f | EMA 21: %.1f\\n".format(
                 analysis.rsi14, analysis.ema9, analysis.ema21
             ) +
-            "MACD: %.2f | Signal: %.2f | Hist: %.2f\n".format(
+            "MACD: %.2f | Signal: %.2f | Hist: %.2f\\n".format(
                 analysis.macd, analysis.macdSignal, analysis.macdHistogram
             ) +
-            "Условное направление: " + when (analysis.signal) {
-                TechnicalAnalysis.Signal.UP -> "ВВЕРХ"
-                TechnicalAnalysis.Signal.DOWN -> "ВНИЗ"
-                TechnicalAnalysis.Signal.NONE -> "НЕТ СОВПАДЕНИЯ"
-            } + "\n" + analysis.explanation
+            "ИНДИКАТОРЫ ПО ПИКСЕЛЯМ: направление не выдаётся до проверки цен."
         }
+
         updateStatus(
-            "Кадров: $frameCount\n" +
-            "Распознано свечных групп: ${vision.closes.size} (зелёных ${vision.greenBars}, красных ${vision.redBars})\n" +
-            "${vision.lastDirection}\n" +
-            "Качество: ${vision.confidence}\n" +
-            indicatorText + "\n" +
+            "Кадров: $frameCount\\n" +
+            "Таймфрейм графика: 10 секунд • 35 свечей = около 5 мин 50 сек\\n" +
+            "Распознано свечных групп: ${vision.closes.size} (зелёных ${vision.greenBars}, красных ${vision.redBars})\\n" +
+            "${vision.lastDirection}\\n" +
+            "Качество: ${vision.confidence}\\n" +
+            indicatorText + "\\n" +
             "ЗАЩИТА: торговое направление отключено до точного распознавания свечей."
         )
     }
