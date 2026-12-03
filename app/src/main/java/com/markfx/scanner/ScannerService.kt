@@ -75,6 +75,13 @@ class ScannerService : Service() {
             setBackgroundColor(Color.rgb(28, 55, 68))
             minWidth = 280
         }
+        root.addView(Button(this).apply {
+            text = "✕ ЗАКРЫТЬ СКАНЕР"
+            setOnClickListener {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+            }
+        })
         root.addView(dragHandle)
         root.addView(TextView(this).apply {
             text = "ЗАХВАТ ЭКРАНА: ЗАПУСК..."
@@ -89,10 +96,6 @@ class ScannerService : Service() {
             setPadding(0, 0, 0, 12)
         }
         root.addView(statusText)
-        root.addView(Button(this).apply {
-            text = "ЗАКРЫТЬ СКАНЕР"
-            setOnClickListener { stopSelf() }
-        })
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -101,8 +104,9 @@ class ScannerService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.LEFT
-            x = (resources.displayMetrics.widthPixels - 320).coerceAtLeast(0)
-            y = 180
+            // Start at the left edge so every control remains visible.
+            x = 0
+            y = 100
         }
         panel = root
 
