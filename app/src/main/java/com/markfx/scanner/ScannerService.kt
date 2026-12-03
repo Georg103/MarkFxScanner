@@ -19,6 +19,7 @@ import android.os.HandlerThread
 import android.os.IBinder
 import android.util.DisplayMetrics
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.LinearLayout
@@ -66,11 +67,13 @@ class ScannerService : Service() {
             setPadding(24, 18, 24, 18)
             setBackgroundColor(Color.rgb(13, 25, 34))
         }
-        root.addView(TextView(this).apply {
-            text = "MARK FX SCANNER • DEMO"
+        val dragHandle = TextView(this).apply {
+            text = "☰ MARK FX SCANNER • ПЕРЕМЕСТИТЬ"
             textSize = 16f
             setTextColor(Color.CYAN)
-        })
+            setPadding(0, 4, 0, 10)
+        }
+        root.addView(dragHandle)
         root.addView(TextView(this).apply {
             text = "ЗАХВАТ ЭКРАНА: ЗАПУСК..."
             textSize = 13f
@@ -100,6 +103,31 @@ class ScannerService : Service() {
             y = 180
         }
         panel = root
+
+        // Перетаскивание панели за верхнюю строку.
+        var downRawX = 0f
+        var downRawY = 0f
+        var startX = 0
+        var startY = 0
+        dragHandle.setOnTouchListener { _, event ->
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    downRawX = event.rawX
+                    downRawY = event.rawY
+                    startX = params.x
+                    startY = params.y
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    params.x = (startX - (event.rawX - downRawX).toInt()).coerceAtLeast(0)
+                    params.y = (startY + (event.rawY - downRawY).toInt()).coerceAtLeast(0)
+                    runCatching { windowManager?.updateViewLayout(root, params) }
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> true
+                else -> false
+            }
+        }
         windowManager?.addView(root, params)
     }
 
