@@ -14,11 +14,14 @@ object CandleVision {
         val recentTrend: String,
         val reversalStatus: String,
         val pattern: String,
-        val patternDirection: String
+        val patternDirection: String,
+        val visualCloses: List<Double>
     )
 
     private data class Column(val x: Int, val direction: Int, val top: Int, val bottom: Int) {
         val height: Int get() = bottom - top + 1
+        // Approximate candle close in screen coordinates; green closes at top, red at bottom.
+        val closeY: Int get() = if (direction > 0) top else bottom
     }
 
     fun analyze(bytes: ByteArray, width: Int, height: Int, rowStride: Int, pixelStride: Int): Result {
@@ -156,7 +159,8 @@ object CandleVision {
             else -> "недостаточная • мало кандидатов"
         }
         val pattern = detectPattern(candidates.takeLast(2), width)
-        return Result(green, red, lastDirection, quality, recent.size, trend, reversal, pattern.first, pattern.second)
+        val visualCloses = candidates.map { -it.closeY.toDouble() }
+        return Result(green, red, lastDirection, quality, recent.size, trend, reversal, pattern.first, pattern.second, visualCloses)
     }
 
     private fun detectPattern(items: List<Column>, screenWidth: Int): Pair<String, String> {
@@ -182,6 +186,6 @@ object CandleVision {
 
     private fun emptyResult(reason: String) = Result(
         0, 0, "не определена", reason, 0, "нет данных", "нет данных",
-        "Паттерн не распознан", "нет"
+        "Паттерн не распознан", "нет", emptyList()
     )
 }
