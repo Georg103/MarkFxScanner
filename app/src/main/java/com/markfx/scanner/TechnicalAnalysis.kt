@@ -1,0 +1,95 @@
+package com.markfx.scanner
+
+/**
+ * Расчёт индикаторов по последовательности цен закрытия свечей.
+ *
+ * Важно: этот класс не распознаёт свечи на изображении экрана.
+ * Для реального сигнала ему ещё нужно передать корректные цены закрытия,
+ * полученные модулем распознавания графика.
+ */
+object TechnicalAnalysis {
+    enum class Signal { UP, DOWN, NONE }
+
+    data class Result(
+        val rsi14: Double?,
+        val ema9: Double?,
+        val ema21: Double?,
+        val macd: Double?,
+        val macdSignal: Double?,
+        val macdHistogram: Double?,
+        val signal: Signal,
+        val explanation: String
+    )
+
+    fun analyze(closes: List<Double>): Result {
+        if (closes.size < 35 || closes.any { !it.isFinite() }) {
+            return Result(null, null, null, null, null, null, Signal.NONE,
+                "Недостаточно данных свечей: нужно не менее 35 закрытий")
+        }
+
+        val ema9Series = emaSeries(closes, 9)
+        val ema21Series = emaSeries(closes, 21)
+        val macdLine = closes.indices.map { i -> emaSeries(closes.take(i + 1), 12).last() -
+            emaSeries(closes.take(i + 1), 26).last() }
+        val macdSignalSeries = emaSeries(macdLine, 9)
+        val last = closes.lastIndex
+
+        val rsi = rsiWilder(closes, 14)
+        val ema9 = ema9Series[last]
+        val ema21 = ema21Series[last]
+        val macd = macdLine[last]
+        val macdSignal = macdSignalSeries[last]
+        val histogram = macd - macdSignal
+
+        val bullish = ema9 > ema21 && macd > macdSignal && rsi != null && rsi in 50.0..70.0
+        val bearish = ema9 < ema21 && macd < macdSignal && rsi != null && rsi in 30.0..50.0
+
+        val signal = when {
+            bullish -> Signal.UP
+            bearish -> Signal.DOWN
+            else -> Signal.NONE
+        }
+        val explanation = when (signal) {
+            Signal.UP -> "EMA 9 выше EMA 21; MACD выше сигнальной линии; RSI подтверждает восходящий импульс"
+            Signal.DOWN -> "EMA 9 ниже EMA 21; MACD ниже сигнальной линии; RSI подтверждает нисходящий импульс"
+            Signal.NONE -> "Подтверждения индикаторов не совпали — сигнала нет"
+        }
+
+        return Result(rsi, ema9, ema21, macd, macdSignal, histogram, signal, explanation)
+    }
+
+    private fun emaSeries(values: List<Double>, period: Int): List<Double> {
+        if (values.isEmpty()) return emptyList()
+        val alpha = 2.0 / (period + 1.0)
+        val result = ArrayList<Double>(values.size)
+        var current = values.first()
+        result.add(current)
+        for (i in 1 until values.size) {
+            current = values[i] * alpha + current * (1.0 - alpha)
+            result.add(current)
+        }
+        return result
+    }
+
+    private fun rsiWilder(values: List<Double>, period: Int): Double? {
+        if (values.size <= period) return null
+        var gain = 0.0
+        var loss = 0.0
+        for (i in 1..period) {
+            val change = values[i] - values[i - 1]
+            if (change > 0) gain += change else loss -= change
+        }
+        var averageGain = gain / period
+        var averageLoss = loss / period
+        for (i in period + 1 until values.size) {
+            val change = values[i] - values[i - 1]
+            val currentGain = if (change > 0) change else 0.0
+            val currentLoss = if (change < 0) -change else 0.0
+            averageGain = (averageGain * (period - 1) + currentGain) / period
+            averageLoss = (averageLoss * (period - 1) + currentLoss) / period
+        }
+        if (averageLoss == 0.0) return if (averageGain == 0.0) 50.0 else 100.0
+        val relativeStrength = averageGain / averageLoss
+        return 100.0 - (100.0 / (1.0 + relativeStrength))
+    }
+}
