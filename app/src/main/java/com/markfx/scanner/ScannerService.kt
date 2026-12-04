@@ -50,6 +50,10 @@ class ScannerService : Service() {
     private var captureThread: HandlerThread? = null
     private var captureHandler: Handler? = null
     private var frameCount = 0
+    // Согласование нескольких последовательных кадров отсекает разовые цветовые всплески.
+    private var previousFrameSignature: FrameSignature? = null
+    private var stableFrameCount = 0
+    private data class FrameSignature(val candidates: Int, val green: Int, val red: Int, val trend: String)
     @Volatile private var priceScaleText = "ожидаем чтение ценовой шкалы"
     @Volatile private var lastDetailsText = "Детали появятся после анализа кадра"
     @Volatile private var lastRenderedDetails = ""
@@ -234,6 +238,19 @@ class ScannerService : Service() {
         )
         updateCapture("Захват активен • кадров: $frameCount")
         val trend = vision.recentTrend
+        val currentSignature = FrameSignature(
+            vision.bodyCandidates, vision.greenBars, vision.redBars, trend
+        )
+        val previousSignature = previousFrameSignature
+        val frameConsistent = previousSignature != null &&
+            previousSignature.trend == currentSignature.trend &&
+            kotlin.math.abs(previousSignature.candidates - currentSignature.candidates) <=
+                maxOf(2, (currentSignature.candidates * 0.15f).toInt()) &&
+            kotlin.math.abs(previousSignature.green - currentSignature.green) <= 2 &&
+            kotlin.math.abs(previousSignature.red - currentSignature.red) <= 2
+        stableFrameCount = if (frameConsistent) stableFrameCount + 1 else 1
+        previousFrameSignature = currentSignature
+        val framesStable = stableFrameCount >= 3
         // Разброс размеров тел — только диагностическая заметка и не должен
         // перекрывать основное направление, иначе панель почти всегда показывает предупреждение.
         val strengthLabel = when (vision.signalStrength) {
@@ -244,11 +261,11 @@ class ScannerService : Service() {
         }
         val headline = when {
             vision.bodyCandidates < 25 -> "НЕДОСТАТОЧНО КАЧЕСТВЕННЫХ ДАННЫХ"
-            trend.contains("вверх") -> "ЦВЕТОВОЙ УКЛОН: ВВЕРХ ($strengthLabel)"
-            trend.contains("вниз") -> "ЦВЕТОВОЙ УКЛОН: ВНИЗ ($strengthLabel)"
-            trend.contains("боковое") -> "ДВИЖЕНИЕ: СМЕШАННОЕ"
-            vision.reversalStatus.contains("возможная смена") -> "ВОЗМОЖНА СМЕНА УКЛОНА"
-            else -> "НЕТ НАДЁЖНОГО НАПРАВЛЕНИЯ"
+            !framesStable -> "ПРОВЕРКА КАДРОВ: НЕТ УСТОЙЧИВОГО РАСПОЗНАВАНИЯ"
+            trend.contains("вверх") -> "НАБЛЮДЕНИЕ ПО ЦВЕТАМ: ВВЕРХ ($strengthLabel)"
+            trend.contains("вниз") -> "НАБЛЮДЕНИЕ ПО ЦВЕТАМ: ВНИЗ ($strengthLabel)"
+            trend.contains("боковое") -> "НАБЛЮДЕНИЕ: СМЕШАННАЯ КАРТИНА"
+            else -> "НЕТ УСТОЙЧИВОГО НАПРАВЛЕНИЯ"
         }
         updateStatus(
             headline + "\\n" +
@@ -275,6 +292,7 @@ class ScannerService : Service() {
             "Согласование: ${patternAgreement}\\n" +
             "Качество: ${vision.confidence}\\n" +
             "Кандидаты тел: ${vision.bodyCandidates}\\n" +
+            "Согласование кадров: ${stableFrameCount} подряд; нужно 3\\n" +
             "Размер кадра: ${image.width} × ${image.height}px; stride: ${plane.rowStride}/${plane.pixelStride}\\n" +
             "Область анализа: X 1–88%, Y 18–74% кадра\\n" +
             "Исключение панели: ${overlayRect?.let { "${it.left},${it.top}–${it.right},${it.bottom}" } ?: "нет"}\\n" +
