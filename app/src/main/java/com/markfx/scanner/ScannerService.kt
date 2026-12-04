@@ -101,14 +101,14 @@ class ScannerService : Service() {
         root.addView(dragHandle)
         captureText = TextView(this).apply {
             text = "Захват: запускается…"
-            textSize = 11f
+            textSize = 10f
             setTextColor(Color.LTGRAY)
             setPadding(2, 6, 2, 4)
         }
         root.addView(captureText)
         statusText = TextView(this).apply {
             text = "НЕТ ДАННЫХ\nОжидание первого кадра"
-            textSize = 16f
+            textSize = 14f
             setTextColor(Color.WHITE)
             setPadding(10, 10, 10, 10)
             setBackgroundColor(Color.rgb(22, 43, 53))
@@ -139,7 +139,7 @@ class ScannerService : Service() {
             addView(detailsContent, ViewGroup.LayoutParams(-1, -2))
         }
         root.addView(detailsScrollView, LinearLayout.LayoutParams(
-            -1, (resources.displayMetrics.heightPixels * 0.30f).toInt().coerceAtLeast(180)
+            -1, (resources.displayMetrics.heightPixels * 0.22f).toInt().coerceAtLeast(140)
         ))
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -153,9 +153,9 @@ class ScannerService : Service() {
             y = 100
             // Keep the draggable panel compact so its moving exclusion mask does not
             // hide most of the chart from the fixed screen-space analysis region.
-            width = (220f * resources.displayMetrics.density).toInt()
-                .coerceAtMost((resources.displayMetrics.widthPixels * 0.55f).toInt())
-                .coerceAtLeast(200)
+            width = (160f * resources.displayMetrics.density).toInt()
+                .coerceAtMost((resources.displayMetrics.widthPixels * 0.42f).toInt())
+                .coerceAtLeast(160)
         }
         panel = root
         var downRawX = 0f
@@ -259,13 +259,13 @@ class ScannerService : Service() {
             "слабая визуальная согласованность" -> "СЛАБАЯ"
             else -> "НЕ ОПРЕДЕЛЕНА"
         }
+        val stabilityLabel = if (framesStable) " • КАДРЫ УСТОЙЧИВЫ" else " • ПРОВЕРКА КАДРОВ"
         val headline = when {
-            vision.bodyCandidates < 10 -> "НЕДОСТАТОЧНО ВИЗУАЛЬНЫХ ОБЪЕКТОВ"
-            !framesStable -> "ПРОВЕРКА КАДРОВ: НЕТ УСТОЙЧИВОГО РАСПОЗНАВАНИЯ"
-            trend.contains("вверх") -> "НАБЛЮДЕНИЕ ПО ЦВЕТАМ: ВВЕРХ ($strengthLabel)"
-            trend.contains("вниз") -> "НАБЛЮДЕНИЕ ПО ЦВЕТАМ: ВНИЗ ($strengthLabel)"
-            trend.contains("боковое") -> "НАБЛЮДЕНИЕ: СМЕШАННАЯ КАРТИНА"
-            else -> "НЕТ УСТОЙЧИВОГО НАПРАВЛЕНИЯ"
+            vision.bodyCandidates < 10 -> "МАЛО ВИЗУАЛЬНЫХ ОБЪЕКТОВ$stabilityLabel"
+            trend.contains("вверх") -> "НАБЛЮДЕНИЕ ПО ЦВЕТАМ: ВВЕРХ ($strengthLabel)$stabilityLabel"
+            trend.contains("вниз") -> "НАБЛЮДЕНИЕ ПО ЦВЕТАМ: ВНИЗ ($strengthLabel)$stabilityLabel"
+            trend.contains("боковое") -> "НАБЛЮДЕНИЕ: СМЕШАННАЯ КАРТИНА$stabilityLabel"
+            else -> "НАПРАВЛЕНИЕ НЕЯСНО$stabilityLabel"
         }
         updateStatus(
             headline + "\\n" +
