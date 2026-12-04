@@ -118,7 +118,7 @@ class ScannerService : Service() {
                 text = if (detailsExpanded) "СКРЫТЬ ПОДРОБНОСТИ" else "ПОКАЗАТЬ ПОДРОБНОСТИ"
             }
         })
-        detailText = TextView(this).apply {
+        val detailsContent = TextView(this).apply {
             text = "Детали появятся после анализа кадра"
             textSize = 12f
             setTextColor(Color.LTGRAY)
@@ -126,11 +126,12 @@ class ScannerService : Service() {
             setBackgroundColor(Color.rgb(18, 34, 43))
             visibility = View.GONE
         }
+        detailText = detailsContent
         detailsScrollView = ScrollView(this).apply {
             isFillViewport = false
             visibility = View.GONE
             setBackgroundColor(Color.rgb(18, 34, 43))
-            addView(detailText, ScrollView.LayoutParams(-1, -2))
+            addView(detailsContent, ScrollView.LayoutParams(-1, -2))
         }
         root.addView(detailsScrollView, LinearLayout.LayoutParams(
             -1, (resources.displayMetrics.heightPixels * 0.30f).toInt().coerceAtLeast(180)
