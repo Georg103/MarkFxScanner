@@ -111,8 +111,13 @@ object CandleVision {
 
             // Группируем соседние вертикальные срезы одного цветного тела-кандидата.
             // Это ещё не полноценная свеча: тени и OHLC требуют отдельной проверки.
-            if (span in 2..22 && fillRatio >= 0.72f &&
-                medianHeight in 7..180 && stableShape
+            // Отсекаем тонкие/разреженные цветные фрагменты: свечное тело
+            // должно занимать несколько соседних колонок и иметь плотную заливку.
+            // Это консервативный фильтр кандидатов, а не доказательство свечи.
+            if (span in 3..22 && fillRatio >= 0.82f &&
+                medianHeight in 9..160 && stableShape &&
+                topSpread <= maxOf(8, medianHeight / 4) &&
+                bottomSpread <= maxOf(8, medianHeight / 4)
             ) {
                 candidates.add(
                     Column(median(group.map { it.x }), group.first().direction, medianTop, medianBottom)
