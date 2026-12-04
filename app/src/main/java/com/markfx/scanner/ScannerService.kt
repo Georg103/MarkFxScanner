@@ -25,6 +25,7 @@ import android.view.WindowManager
 import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 
 class ScannerService : Service() {
@@ -39,6 +40,7 @@ class ScannerService : Service() {
     private var panel: LinearLayout? = null
     private var statusText: TextView? = null
     private var detailText: TextView? = null
+    private var detailsScrollView: ScrollView? = null
     private var captureText: TextView? = null
     private var detailsExpanded = false
     private var projection: MediaProjection? = null
@@ -112,7 +114,7 @@ class ScannerService : Service() {
             textSize = 11f
             setOnClickListener {
                 detailsExpanded = !detailsExpanded
-                detailText?.visibility = if (detailsExpanded) View.VISIBLE else View.GONE
+                detailsScrollView?.visibility = if (detailsExpanded) View.VISIBLE else View.GONE
                 text = if (detailsExpanded) "СКРЫТЬ ПОДРОБНОСТИ" else "ПОКАЗАТЬ ПОДРОБНОСТИ"
             }
         })
@@ -124,7 +126,15 @@ class ScannerService : Service() {
             setBackgroundColor(Color.rgb(18, 34, 43))
             visibility = View.GONE
         }
-        root.addView(detailText)
+        detailsScrollView = ScrollView(this).apply {
+            isFillViewport = false
+            visibility = View.GONE
+            setBackgroundColor(Color.rgb(18, 34, 43))
+            addView(detailText, ScrollView.LayoutParams(-1, -2))
+        }
+        root.addView(detailsScrollView, LinearLayout.LayoutParams(
+            -1, (resources.displayMetrics.heightPixels * 0.30f).toInt().coerceAtLeast(180)
+        ))
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
