@@ -147,7 +147,11 @@ class ScannerService : Service() {
             gravity = Gravity.TOP or Gravity.LEFT
             x = 0
             y = 100
-            width = (resources.displayMetrics.widthPixels * 0.78f).toInt().coerceAtLeast(240)
+            // Keep the draggable panel compact so its moving exclusion mask does not
+            // hide most of the chart from the fixed screen-space analysis region.
+            width = (220f * resources.displayMetrics.density).toInt()
+                .coerceAtMost((resources.displayMetrics.widthPixels * 0.55f).toInt())
+                .coerceAtLeast(200)
         }
         panel = root
         var downRawX = 0f
