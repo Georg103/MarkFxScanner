@@ -129,7 +129,7 @@ class ScannerService : Service() {
             setTextColor(Color.LTGRAY)
             setPadding(10, 8, 10, 8)
             setBackgroundColor(Color.rgb(18, 34, 43))
-            visibility = View.GONE
+            visibility = View.VISIBLE
         }
         detailText = detailsContent
         detailsScrollView = ScrollView(this).apply {
@@ -245,9 +245,9 @@ class ScannerService : Service() {
         val frameConsistent = previousSignature != null &&
             previousSignature.trend == currentSignature.trend &&
             kotlin.math.abs(previousSignature.candidates - currentSignature.candidates) <=
-                maxOf(2, (currentSignature.candidates * 0.15f).toInt()) &&
-            kotlin.math.abs(previousSignature.green - currentSignature.green) <= 2 &&
-            kotlin.math.abs(previousSignature.red - currentSignature.red) <= 2
+                maxOf(5, (currentSignature.candidates * 0.40f).toInt()) &&
+            kotlin.math.abs(previousSignature.green - currentSignature.green) <= 5 &&
+            kotlin.math.abs(previousSignature.red - currentSignature.red) <= 5
         stableFrameCount = if (frameConsistent) stableFrameCount + 1 else 1
         previousFrameSignature = currentSignature
         val framesStable = stableFrameCount >= 3
@@ -260,7 +260,7 @@ class ScannerService : Service() {
             else -> "НЕ ОПРЕДЕЛЕНА"
         }
         val headline = when {
-            vision.bodyCandidates < 25 -> "НЕДОСТАТОЧНО КАЧЕСТВЕННЫХ ДАННЫХ"
+            vision.bodyCandidates < 10 -> "НЕДОСТАТОЧНО ВИЗУАЛЬНЫХ ОБЪЕКТОВ"
             !framesStable -> "ПРОВЕРКА КАДРОВ: НЕТ УСТОЙЧИВОГО РАСПОЗНАВАНИЯ"
             trend.contains("вверх") -> "НАБЛЮДЕНИЕ ПО ЦВЕТАМ: ВВЕРХ ($strengthLabel)"
             trend.contains("вниз") -> "НАБЛЮДЕНИЕ ПО ЦВЕТАМ: ВНИЗ ($strengthLabel)"
