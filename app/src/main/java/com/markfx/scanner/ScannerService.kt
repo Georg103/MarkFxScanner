@@ -23,6 +23,7 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.WindowManager
 import android.view.View
+import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -131,7 +132,7 @@ class ScannerService : Service() {
             isFillViewport = false
             visibility = View.GONE
             setBackgroundColor(Color.rgb(18, 34, 43))
-            addView(detailsContent, ScrollView.LayoutParams(-1, -2))
+            addView(detailsContent, ViewGroup.LayoutParams(-1, -2))
         }
         root.addView(detailsScrollView, LinearLayout.LayoutParams(
             -1, (resources.displayMetrics.heightPixels * 0.30f).toInt().coerceAtLeast(180)
