@@ -237,7 +237,7 @@ class ScannerService : Service() {
             else -> "НЕ ОПРЕДЕЛЕНА"
         }
         val headline = when {
-            vision.bodyCandidates < 10 -> "НЕДОСТАТОЧНО ДАННЫХ ДЛЯ НАПРАВЛЕНИЯ"
+            vision.bodyCandidates < 25 -> "НЕДОСТАТОЧНО КАЧЕСТВЕННЫХ ДАННЫХ"
             trend.contains("вверх") -> "ЦВЕТОВОЙ УКЛОН: ВВЕРХ ($strengthLabel)"
             trend.contains("вниз") -> "ЦВЕТОВОЙ УКЛОН: ВНИЗ ($strengthLabel)"
             trend.contains("боковое") -> "ДВИЖЕНИЕ: СМЕШАННОЕ"
