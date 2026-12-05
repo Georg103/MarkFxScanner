@@ -308,6 +308,7 @@ class ScannerService : Service() {
             "RSI / EMA / MACD: не рассчитываются без настоящих цен закрытия\\n" +
             "Свечи и OHLC ещё не подтверждены распознаванием\\n" +
             "Ценовая шкала OCR: ${priceScaleText}\\n" +
+            "Координаты отметок X/Y: ${priceScaleLevels.joinToString { "${it.x.toInt()}/${it.y.toInt()}" }}\\n" +
             "Отметок шкалы с координатами: ${priceScaleLevels.size}; для привязки цены нужно минимум 2\\n" +
             "Это подписи шкалы, не подтверждённая текущая цена\\n" +
             "BUY / SELL автоматически не выдаются"
