@@ -124,6 +124,25 @@ class ScannerService : Service() {
                 text = if (detailsExpanded) "СКРЫТЬ ПОДРОБНОСТИ" else "ПОКАЗАТЬ ПОДРОБНОСТИ"
             }
         })
+        val explanationText = TextView(this).apply {
+            text = SignalExplanation.from(null, false).let { report ->
+                (listOf(report.headline) + report.supportingFactors.map { "• $it" } +
+                    report.opposingFactors.map { "• $it" }).joinToString("\\n")
+            }
+            textSize = 12f
+            setTextColor(Color.LTGRAY)
+            setPadding(10, 8, 10, 8)
+            setBackgroundColor(Color.rgb(18, 34, 43))
+            visibility = View.GONE
+        }
+        root.addView(Button(this).apply {
+            text = "ПОЧЕМУ НЕТ СИГНАЛА?"
+            textSize = 11f
+            setOnClickListener {
+                explanationText.visibility = if (explanationText.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+            }
+        })
+        root.addView(explanationText)
         val detailsContent = TextView(this).apply {
             text = "Детали появятся после анализа кадра"
             textSize = 12f
