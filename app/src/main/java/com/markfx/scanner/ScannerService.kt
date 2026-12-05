@@ -237,6 +237,10 @@ class ScannerService : Service() {
         val vision = CandleVision.analyze(
             bytes, image.width, image.height, plane.rowStride, plane.pixelStride, overlayRect
         )
+        val ohlc = OHLCRecognizer.recognize(
+            bytes, image.width, image.height, plane.rowStride, plane.pixelStride,
+            overlayRect, priceScaleLevels
+        )
         updateCapture("Захват активен • кадров: $frameCount")
         val trend = vision.recentTrend
         val currentSignature = FrameSignature(
@@ -312,6 +316,8 @@ class ScannerService : Service() {
             "Отметок OCR: ${priceScaleLevels.size}; проверенных по порядку цены/Y: ${PriceScaleReader.validatedLevels(priceScaleLevels).size}\\n" +
             "Калибровка: ${if (PriceScaleReader.validatedLevels(priceScaleLevels).size >= 2) "порядок шкалы согласован, интерполяция возможна" else "шкала не подтверждена; цены свечей не рассчитываются"}\\n" +
             "Это подписи шкалы, не подтверждённая текущая цена\\n" +
+            "OHLC: ${ohlc.message}; отклонено: ${ohlc.rejected}\\n" +
+            "Последние OHLC: ${ohlc.candles.takeLast(3).joinToString(" | ") { "O ${"%.5f".format(it.open)} H ${"%.5f".format(it.high)} L ${"%.5f".format(it.low)} C ${"%.5f".format(it.close)}" }}\\n" +
             "BUY / SELL автоматически не выдаются"
         updateDetails(lastDetailsText)
 
