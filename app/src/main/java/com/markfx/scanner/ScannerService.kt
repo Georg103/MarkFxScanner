@@ -309,7 +309,8 @@ class ScannerService : Service() {
             "Свечи и OHLC ещё не подтверждены распознаванием\\n" +
             "Ценовая шкала OCR: ${priceScaleText}\\n" +
             "Координаты отметок X/Y: ${priceScaleLevels.joinToString { "${it.x.toInt()}/${it.y.toInt()}" }}\\n" +
-            "Отметок шкалы с координатами: ${priceScaleLevels.size}; для привязки цены нужно минимум 2\\n" +
+            "Отметок OCR: ${priceScaleLevels.size}; проверенных по порядку цены/Y: ${PriceScaleReader.validatedLevels(priceScaleLevels).size}\\n" +
+            "Калибровка: ${if (PriceScaleReader.validatedLevels(priceScaleLevels).size >= 2) "порядок шкалы согласован, интерполяция возможна" else "шкала не подтверждена; цены свечей не рассчитываются"}\\n" +
             "Это подписи шкалы, не подтверждённая текущая цена\\n" +
             "BUY / SELL автоматически не выдаются"
         updateDetails(lastDetailsText)
