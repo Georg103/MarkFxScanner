@@ -7,7 +7,7 @@ import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 
 /** OCR ценовой шкалы. Распознанные подписи остаются кандидатами до проверки геометрии. */
 object PriceScaleReader {
-    data class PriceLevel(val price: Double, val y: Float, val label: String)
+    data class PriceLevel(val price: Double, val y: Float, val label: String, val x: Float)
 
     private val recognizer by lazy {
         TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
@@ -65,13 +65,17 @@ object PriceScaleReader {
                     val normalized = match.value.replace(',', '.')
                     val price = normalized.toDoubleOrNull() ?: return@mapNotNull null
                     val box = line.boundingBox ?: return@mapNotNull null
-                    PriceLevel(price, top + box.centerY() / scale.toFloat(), match.value)
+                    val y = top + box.centerY() / scale.toFloat()
+                    // Текущая цена часто выводится в яркой синей плашке на горизонтальной линии.
+                    // Не считаем её делением шкалы: проверяем цвет фона справа от текста.
+                    if (hasBlueMarker(pixels, cropWidth, cropHeight, box, scale)) return@mapNotNull null
+                    PriceLevel(price, y, match.value, left + box.centerX() / scale.toFloat())
                 }.distinctBy { it.label to it.y.toInt() }.sortedBy { it.y }.take(12)
 
                 val description = if (levels.isEmpty()) {
                     "подписи цены не распознаны"
                 } else {
-                    levels.joinToString(" | ") { "${it.label} (Y=${it.y.toInt()})" }
+                    levels.joinToString(" | ") { "${it.label} (X=${it.x.toInt()}, Y=${it.y.toInt()})" }
                 }
                 onResult(levels, description)
                 enlarged.recycle()
@@ -80,6 +84,33 @@ object PriceScaleReader {
                 enlarged.recycle()
                 onResult(emptyList(), "ошибка чтения ценовой шкалы")
             }
+    }
+
+    private fun hasBlueMarker(
+        pixels: IntArray,
+        width: Int,
+        height: Int,
+        enlargedBox: android.graphics.Rect,
+        scale: Int
+    ): Boolean {
+        val centerY = enlargedBox.centerY() / scale
+        val startX = (width * 0.70f).toInt()
+        val endX = width - 1
+        val fromY = (centerY - 5).coerceAtLeast(0)
+        val toY = (centerY + 5).coerceAtMost(height - 1)
+        var bluePixels = 0
+        var sampled = 0
+        for (y in fromY..toY) {
+            for (x in startX..endX) {
+                val color = pixels[y * width + x]
+                val r = (color shr 16) and 0xff
+                val g = (color shr 8) and 0xff
+                val b = color and 0xff
+                sampled++
+                if (b >= 105 && b - r >= 28 && b - g >= 12) bluePixels++
+            }
+        }
+        return sampled > 0 && bluePixels.toFloat() / sampled >= 0.10f
     }
 
     /** Переводит Y-пиксель в цену только между двумя распознанными отметками шкалы. */
