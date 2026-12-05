@@ -55,6 +55,7 @@ class ScannerService : Service() {
     private var stableFrameCount = 0
     private data class FrameSignature(val candidates: Int, val green: Int, val red: Int, val trend: String)
     @Volatile private var priceScaleText = "ожидаем чтение ценовой шкалы"
+    @Volatile private var priceScaleLevels: List<PriceScaleReader.PriceLevel> = emptyList()
     @Volatile private var lastDetailsText = "Детали появятся после анализа кадра"
     @Volatile private var lastRenderedDetails = ""
     @Volatile private var priceOcrRunning = false
@@ -307,6 +308,7 @@ class ScannerService : Service() {
             "RSI / EMA / MACD: не рассчитываются без настоящих цен закрытия\\n" +
             "Свечи и OHLC ещё не подтверждены распознаванием\\n" +
             "Ценовая шкала OCR: ${priceScaleText}\\n" +
+            "Отметок шкалы с координатами: ${priceScaleLevels.size}; для привязки цены нужно минимум 2\\n" +
             "Это подписи шкалы, не подтверждённая текущая цена\\n" +
             "BUY / SELL автоматически не выдаются"
         updateDetails(lastDetailsText)
@@ -314,8 +316,9 @@ class ScannerService : Service() {
         // OCR выполняется периодически, а не на каждом кадре, чтобы не перегружать устройство.
         if (frameCount % 90 == 0 && !priceOcrRunning) {
             priceOcrRunning = true
-            PriceScaleReader.read(bytes, image.width, image.height, plane.rowStride, plane.pixelStride) { recognized ->
+            PriceScaleReader.read(bytes, image.width, image.height, plane.rowStride, plane.pixelStride) { levels, recognized ->
                 priceOcrRunning = false
+                priceScaleLevels = levels
                 if (recognized != priceScaleText) {
                     priceScaleText = recognized
                     // Полный текст анализа обновится на следующем кадре;
