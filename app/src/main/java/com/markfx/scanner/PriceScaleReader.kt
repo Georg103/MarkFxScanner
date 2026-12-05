@@ -113,14 +113,32 @@ object PriceScaleReader {
         return sampled > 0 && bluePixels.toFloat() / sampled >= 0.10f
     }
 
-    /** Переводит Y-пиксель в цену только между двумя распознанными отметками шкалы. */
-    fun priceAtY(y: Float, levels: List<PriceLevel>): Double? {
-        if (levels.size < 2) return null
+    /**
+     * Оставляет только последовательные отметки, согласованные с обычной вертикальной
+     * ценовой шкалой: ниже на экране цена должна быть меньше. Не делает выводов,
+     * если OCR перепутал цифры или захватил посторонний текст.
+     */
+    fun validatedLevels(levels: List<PriceLevel>): List<PriceLevel> {
         val ordered = levels.sortedBy { it.y }
-        val upper = ordered.zipWithNext().firstOrNull { (a, b) ->
-            y >= a.y && y <= b.y && b.y > a.y
+        if (ordered.size < 2) return emptyList()
+        val result = mutableListOf<PriceLevel>()
+        for (level in ordered) {
+            val previous = result.lastOrNull()
+            if (previous == null || (level.y > previous.y && level.price < previous.price)) {
+                result.add(level)
+            }
+        }
+        return result.takeIf { it.size >= 2 } ?: emptyList()
+    }
+
+    /** Переводит Y-пиксель в цену только внутри проверенного интервала шкалы. */
+    fun priceAtY(y: Float, levels: List<PriceLevel>): Double? {
+        val ordered = validatedLevels(levels)
+        if (ordered.size < 2) return null
+        val pair = ordered.zipWithNext().firstOrNull { (a, b) ->
+            y >= a.y && y <= b.y && b.y > a.y && b.price < a.price
         } ?: return null
-        val (topLevel, bottomLevel) = upper
+        val (topLevel, bottomLevel) = pair
         val fraction = (y - topLevel.y) / (bottomLevel.y - topLevel.y)
         return topLevel.price + (bottomLevel.price - topLevel.price) * fraction
     }
