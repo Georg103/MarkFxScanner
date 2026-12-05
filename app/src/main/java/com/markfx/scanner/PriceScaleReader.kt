@@ -5,8 +5,10 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 
-/** OCR of enlarged price-axis crop. Results are candidates, never trusted prices by themselves. */
+/** OCR ценовой шкалы. Распознанные подписи остаются кандидатами до проверки геометрии. */
 object PriceScaleReader {
+    data class PriceLevel(val price: Double, val y: Float, val label: String)
+
     private val recognizer by lazy {
         TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
     }
@@ -17,15 +19,15 @@ object PriceScaleReader {
         height: Int,
         rowStride: Int,
         pixelStride: Int,
-        onResult: (String) -> Unit
+        onResult: (List<PriceLevel>, String) -> Unit
     ) {
         if (width <= 0 || height <= 0 || pixelStride < 4 || rowStride < width * pixelStride) {
-            onResult("некорректный кадр для OCR")
+            onResult(emptyList(), "некорректный кадр для OCR")
             return
         }
         val requiredBytes = (height - 1L) * rowStride + (width - 1L) * pixelStride + 3L
         if (requiredBytes > bytes.size) {
-            onResult("неполный кадр для OCR")
+            onResult(emptyList(), "неполный кадр для OCR")
             return
         }
         val left = (width * 0.88f).toInt().coerceIn(0, width - 1)
@@ -34,7 +36,7 @@ object PriceScaleReader {
         val cropWidth = width - left
         val cropHeight = bottom - top
         if (cropWidth < 8 || cropHeight < 8) {
-            onResult("область ценовой шкалы слишком мала")
+            onResult(emptyList(), "область ценовой шкалы слишком мала")
             return
         }
 
@@ -52,21 +54,43 @@ object PriceScaleReader {
 
         val crop = Bitmap.createBitmap(cropWidth, cropHeight, Bitmap.Config.ARGB_8888)
         crop.setPixels(pixels, 0, cropWidth, 0, 0, cropWidth, cropHeight)
-        val enlarged = Bitmap.createScaledBitmap(crop, cropWidth * 3, cropHeight * 3, true)
+        val scale = 3
+        val enlarged = Bitmap.createScaledBitmap(crop, cropWidth * scale, cropHeight * scale, true)
         crop.recycle()
 
         recognizer.process(InputImage.fromBitmap(enlarged, 0))
             .addOnSuccessListener { result ->
-                val candidates = result.textBlocks.flatMap { it.lines }
-                    .map { it.text.trim() }
-                    .filter { it.matches(Regex(".*\\d[.,]\\d{3,}.*")) }
-                    .take(6)
-                onResult(if (candidates.isEmpty()) "подписи цены не распознаны" else candidates.joinToString(" | "))
+                val levels = result.textBlocks.flatMap { it.lines }.mapNotNull { line ->
+                    val match = Regex("\\d+[.,]\\d{3,}").find(line.text) ?: return@mapNotNull null
+                    val normalized = match.value.replace(',', '.')
+                    val price = normalized.toDoubleOrNull() ?: return@mapNotNull null
+                    val box = line.boundingBox ?: return@mapNotNull null
+                    PriceLevel(price, top + box.centerY() / scale.toFloat(), match.value)
+                }.distinctBy { it.label to it.y.toInt() }.sortedBy { it.y }.take(12)
+
+                val description = if (levels.isEmpty()) {
+                    "подписи цены не распознаны"
+                } else {
+                    levels.joinToString(" | ") { "${it.label} (Y=${it.y.toInt()})" }
+                }
+                onResult(levels, description)
                 enlarged.recycle()
             }
             .addOnFailureListener {
                 enlarged.recycle()
-                onResult("ошибка чтения ценовой шкалы")
+                onResult(emptyList(), "ошибка чтения ценовой шкалы")
             }
+    }
+
+    /** Переводит Y-пиксель в цену только между двумя распознанными отметками шкалы. */
+    fun priceAtY(y: Float, levels: List<PriceLevel>): Double? {
+        if (levels.size < 2) return null
+        val ordered = levels.sortedBy { it.y }
+        val upper = ordered.zipWithNext().firstOrNull { (a, b) ->
+            y >= a.y && y <= b.y && b.y > a.y
+        } ?: return null
+        val (topLevel, bottomLevel) = upper
+        val fraction = (y - topLevel.y) / (bottomLevel.y - topLevel.y)
+        return topLevel.price + (bottomLevel.price - topLevel.price) * fraction
     }
 }
