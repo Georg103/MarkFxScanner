@@ -4,12 +4,14 @@ import kotlin.math.abs
 
 /**
  * Межкадровая проверка кандидатов OHLC.
- * Стабильность на нескольких кадрах НЕ доказывает закрытие свечи, поэтому
- * результат хранится отдельно от истории закрытий для индикаторов.
+ * Сопоставляет свечу с ближайшей позицией предыдущего кадра, поскольку
+ * при прокрутке графика её X может немного смещаться.
+ * Стабильность на нескольких кадрах НЕ доказывает закрытие свечи.
  */
 class OhlcHistory(
     private val requiredStableFrames: Int = 3,
-    private val maxEntries: Int = 200
+    private val maxEntries: Int = 200,
+    private val maxXDrift: Int = 3
 ) {
     data class StableCandidate(
         val candle: OHLCRecognizer.Candle,
@@ -25,19 +27,33 @@ class OhlcHistory(
 
     @Synchronized
     fun update(candidates: List<OHLCRecognizer.Candle>): List<StableCandidate> {
+        val previous = tracked.values.toList()
+        val usedPrevious = mutableSetOf<Int>()
         val next = linkedMapOf<Int, Tracked>()
-        for (candle in candidates) {
-            val previous = tracked[candle.x]
-            val stable = if (previous != null && sameCandle(previous.candle, candle)) {
-                previous.stableFrames + 1
+
+        for (candle in candidates.sortedBy { it.x }) {
+            val match = previous.indices
+                .asSequence()
+                .filter { it !in usedPrevious }
+                .filter { abs(previous[it].candle.x - candle.x) <= maxXDrift }
+                .filter { sameCandle(previous[it].candle, candle) }
+                .minByOrNull { abs(previous[it].candle.x - candle.x) }
+
+            val stable = if (match != null) {
+                usedPrevious.add(match)
+                previous[match].stableFrames + 1
             } else {
                 1
             }
             next[candle.x] = Tracked(candle, stable)
         }
+
         tracked.clear()
-        next.entries.toList().takeLast(maxEntries).forEach { (x, value) -> tracked[x] = value }
-        return tracked.values.toList()
+        next.entries.toList().takeLast(maxEntries).forEach { (x, value) ->
+            tracked[x] = value
+        }
+
+        return tracked.values
             .filter { it.stableFrames >= requiredStableFrames }
             .map { StableCandidate(it.candle, it.stableFrames) }
     }
