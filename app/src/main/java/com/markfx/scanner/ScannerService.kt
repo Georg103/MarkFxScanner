@@ -307,11 +307,20 @@ class ScannerService : Service() {
             trend.contains("боковое") -> "НАБЛЮДЕНИЕ: СМЕШАННАЯ КАРТИНА$stabilityLabel"
             else -> "НАПРАВЛЕНИЕ НЕЯСНО$stabilityLabel"
         }
+        val signalState = SignalPresentation.create(
+            SignalExplanation.from(null, false),
+            hasValidatedCloseHistory = false,
+            boundaryId = candleBoundaryCount.toLong(),
+            sourceFrame = frameCount,
+            currentFrame = frameCount
+        )
         updateStatus(
+            "${signalState.headline}\\n" +
+            "${signalState.explanation}\\n" +
             headline + "\\n" +
             "Визуальных кандидатов: ${vision.greenBars + vision.redBars}  |  Зелёных: ${vision.greenBars}  Красных: ${vision.redBars}\\n" +
             "Последняя группа: ${vision.lastDirection}\\n" +
-            "BUY / SELL: ВЫКЛ."
+            "BUY / SELL: заблокированы до проверки закрытых свечей"
         )
         val patternAgreement = when {
             vision.patternDirection == "нет" -> "паттерн не добавляет подтверждения"
@@ -340,6 +349,8 @@ class ScannerService : Service() {
             "Проверка теней: ${vision.wickSummary}\\n" +
             "Разброс размеров тел: ${vision.volatilityStatus}\\n" +
             "Разброс тел: ${vision.bodyHeightSpread}\\n" +
+            "Статус подсказки: ${signalState.headline}\\n" +
+            "Причина: ${signalState.explanation}\\n" +
             "График: 10 сек / свеча\\n" +
             "Фильтр: цвет + геометрия + непрерывность; тени оцениваются отдельно\\n" +
             "ВНИМАНИЕ: найденные объекты — кандидаты, не подтверждённые свечи\\n" +
