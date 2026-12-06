@@ -27,6 +27,14 @@ object OHLCRecognizer {
     }
     private data class Body(val x: Int, val direction: Int, val top: Int, val bottom: Int)
 
+    /** Проверяет числовые инварианты OHLC и согласованность направления тела. */
+    internal fun isValidOhlc(open: Double, high: Double, low: Double, close: Double, direction: Int): Boolean {
+        if (!open.isFinite() || !high.isFinite() || !low.isFinite() || !close.isFinite()) return false
+        if (direction !in -1..1 || direction == 0) return false
+        if (high < maxOf(open, close) || low > minOf(open, close) || high <= low) return false
+        return if (direction > 0) close > open else close < open
+    }
+
     fun recognize(
         bytes: ByteArray, width: Int, height: Int, rowStride: Int, pixelStride: Int,
         excludedRect: Rect?, rawLevels: List<PriceScaleReader.PriceLevel>
@@ -138,9 +146,7 @@ object OHLCRecognizer {
             val low = PriceScaleReader.priceAtY(lowY.toFloat(), levels)
             val close = PriceScaleReader.priceAtY(closeY.toFloat(), levels)
             if (open == null || high == null || low == null || close == null ||
-                high < maxOf(open, close) || low > minOf(open, close) || high <= low ||
-                (body.direction > 0 && close <= open) ||
-                (body.direction < 0 && close >= open)
+                !isValidOhlc(open, high, low, close, body.direction)
             ) {
                 rejected++
                 null
