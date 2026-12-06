@@ -404,12 +404,17 @@ class ScannerService : Service() {
         if (frameCount % 90 == 0 && !priceOcrRunning) {
             priceOcrRunning = true
             PriceScaleReader.read(bytes, image.width, image.height, plane.rowStride, plane.pixelStride) { levels, recognized ->
-                priceOcrRunning = false
-                priceScaleLevels = levels
-                if (recognized != priceScaleText) {
-                    priceScaleText = recognized
-                    // Полный текст анализа обновится на следующем кадре;
-                    // не затираем остальные подробности результатом OCR.
+                // OCR callback выполняется вне capture-потока. Публикуем результат
+                // через тот же Handler, что и analyzeFrame(), чтобы состояние шкалы
+                // и флаг выполнения не читались/записывались одновременно из разных потоков.
+                captureHandler?.post {
+                    priceOcrRunning = false
+                    priceScaleLevels = levels
+                    if (recognized != priceScaleText) {
+                        priceScaleText = recognized
+                        // Полный текст анализа обновится на следующем кадре;
+                        // не затираем остальные подробности результатом OCR.
+                    }
                 }
             }
         }
