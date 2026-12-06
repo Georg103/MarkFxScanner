@@ -68,6 +68,15 @@ class OhlcHistoryTest {
         assertEquals(1.1100, stable.single().candle.close, 0.0000001)
     }
 
+    @Test
+    fun invalidOhlcNeverBecomesStable() {
+        val history = OhlcHistory(requiredStableFrames = 2)
+        val invalid = candle(high = 1.1050)
+
+        assertTrue(history.update(listOf(invalid)).isEmpty())
+        assertTrue(history.update(listOf(invalid)).isEmpty())
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun rejectsInvalidConfiguration() {
         OhlcHistory(requiredStableFrames = 0)
