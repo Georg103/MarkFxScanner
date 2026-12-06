@@ -27,10 +27,13 @@ object TechnicalAnalysis {
                 "Недостаточно данных свечей: нужно не менее 35 закрытий")
         }
 
+        // Каждая EMA рассчитывается один раз на всей истории.
+        // Ранее MACD пересчитывал EMA на каждом префиксе списка (O(n²)).
         val ema9Series = emaSeries(closes, 9)
         val ema21Series = emaSeries(closes, 21)
-        val macdLine = closes.indices.map { i -> emaSeries(closes.take(i + 1), 12).last() -
-            emaSeries(closes.take(i + 1), 26).last() }
+        val ema12Series = emaSeries(closes, 12)
+        val ema26Series = emaSeries(closes, 26)
+        val macdLine = closes.indices.map { i -> ema12Series[i] - ema26Series[i] }
         val macdSignalSeries = emaSeries(macdLine, 9)
         val last = closes.lastIndex
 
