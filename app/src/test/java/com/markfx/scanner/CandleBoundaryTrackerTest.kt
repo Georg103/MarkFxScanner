@@ -46,7 +46,16 @@ class CandleBoundaryTrackerTest {
         assertFalse(tracker.observe(10).boundaryDetected)
     }
 
-    @Test fun rolloverRequiresZeroAndStartsANewStabilitySequence() {
+    @Test fun sparseOcrCanDetectRolloverWhenZeroWasSkipped() {
+        val tracker = CandleBoundaryTracker()
+        tracker.observe(2)
+        tracker.observe(1)
+        val rollover = tracker.observe(10)
+        assertTrue(rollover.boundaryDetected)
+        assertEquals(1, rollover.stableReads)
+    }
+
+    @Test fun rolloverRequiresFinalSecondsAndStartsANewStabilitySequence() {
         val tracker = CandleBoundaryTracker()
         tracker.observe(2)
         tracker.observe(1)
@@ -58,7 +67,7 @@ class CandleBoundaryTrackerTest {
         assertFalse(tracker.observe(9).boundaryDetected)
     }
 
-    @Test fun missingReadingDisarmsZeroConfirmation() {
+    @Test fun missingReadingDisarmsFinalSecondsConfirmation() {
         val tracker = CandleBoundaryTracker()
         tracker.observe(1)
         tracker.observe(0)
