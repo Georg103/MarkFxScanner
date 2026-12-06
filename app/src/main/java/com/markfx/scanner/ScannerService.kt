@@ -410,7 +410,8 @@ class ScannerService : Service() {
                         // A confirmed S10 rollover starts a new candle cycle.
                         // Discard cross-frame matches from the previous cycle.
                         candleBoundaryCount++
-                        recordJournalEntry(SignalJournal.Entry(candleBoundaryCount.toLong(), System.currentTimeMillis(), SignalJournal.Direction.NONE, "Нет подтверждённых закрытых свечей; BUY/SELL заблокированы"))
+                        val eventTime = System.currentTimeMillis()
+                        recordJournalEntry(SignalJournal.Entry(eventTime, eventTime, SignalJournal.Direction.NONE, "Нет подтверждённых закрытых свечей; BUY/SELL заблокированы"))
                         // Фиксируем максимум одно значение на подтверждённый переход таймера.
                         // Это диагностическая история пиксельных кандидатов, не источник сигналов.
                         closeAtTimerRead.close?.let { candleCloseHistory.record(candleBoundaryCount.toLong(), it) }
