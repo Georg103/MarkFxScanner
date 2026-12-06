@@ -38,8 +38,10 @@ object CandleVision {
         ) return emptyResult("кадр неполный или некорректный")
 
         // Фиксированная предварительная зона графика; требует проверки на конкретном масштабе экрана.
-        val left = (width * 0.01f).toInt()
-        val right = (width * 0.88f).toInt()
+        // Исключаем левую панель сканера и правую шкалу настроения/сделки.
+        // В портретном макете график занимает примерно X=25–69% кадра.
+        val left = (width * 0.25f).toInt()
+        val right = (width * 0.69f).toInt()
         val top = (height * 0.18f).toInt()
         val bottom = (height * 0.74f).toInt()
         if (right <= left || bottom <= top) return emptyResult("неверная область графика")
