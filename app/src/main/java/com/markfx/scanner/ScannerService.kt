@@ -53,6 +53,7 @@ class ScannerService : Service() {
     private val ohlcHistory = OhlcHistory(requiredStableFrames = 3)
     private val candleCloseHistory = CandleCloseHistory(capacity = 200)
     @Volatile private var latestStableClose: Double? = null
+    @Volatile private var latestStableCloseFrame: Int = -1
 
     // Согласование нескольких последовательных кадров отсекает разовые цветовые всплески.
     private var previousFrameSignature: FrameSignature? = null
@@ -272,6 +273,7 @@ class ScannerService : Service() {
         // Сохраняем только правый (самый новый по экрану) стабильный кандидат.
         // Он остаётся экспериментальным и не считается подтверждённым OHLC.
         latestStableClose = stableOhlc.maxByOrNull { it.candle.x }?.candle?.close
+        latestStableCloseFrame = frameCount
         updateCapture("Захват активен • кадров: $frameCount")
         val trend = vision.recentTrend
         val currentSignature = FrameSignature(
@@ -361,6 +363,10 @@ class ScannerService : Service() {
         // OCR таймера рядом с текущей свечой.
         if (frameCount % 18 == 0 && !candleTimerRunning) {
             candleTimerRunning = true
+            // OCR завершится позже; сохраняем состояние кандидата именно на кадре,
+            // по которому читался таймер, а не на более новом кадре из callback.
+            val timerReadFrame = frameCount
+            val closeAtTimerRead = latestStableClose
             CandleTimerReader.read(bytes, image.width, image.height, plane.rowStride, plane.pixelStride) { reading ->
                 candleTimerRunning = false
                 if (reading == null) {
@@ -374,10 +380,9 @@ class ScannerService : Service() {
                         candleBoundaryCount++
                         // Фиксируем максимум одно значение на подтверждённый переход таймера.
                         // Это диагностическая история пиксельных кандидатов, не источник сигналов.
-                        latestStableClose?.let { candleCloseHistory.record(candleBoundaryCount.toLong(), it) }
-                        // Не переносим закрытие предыдущего цикла в следующий,
-                        // если после границы новый кандидат ещё не распознан.
-                        latestStableClose = null
+                        closeAtTimerRead?.let { candleCloseHistory.record(candleBoundaryCount.toLong(), it) }
+                        // Не стираем кандидат, распознанный уже после кадра OCR.
+                        if (latestStableCloseFrame <= timerReadFrame) latestStableClose = null
                         ohlcHistory.reset()
                         previousFrameSignature = null
                         stableFrameCount = 0
