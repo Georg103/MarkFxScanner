@@ -1,0 +1,63 @@
+package com.markfx.scanner
+
+/**
+ * История закрытых свечей для расчёта индикаторов.
+ * Принимает OHLC только после стабильного распознавания, проверки числовых
+ * инвариантов, калибровки ценовой шкалы и перехода таймера.
+ * Это валидация данных экрана, а не гарантия совпадения с брокерской котировкой.
+ */
+class ClosedCandleHistory(
+    private val capacity: Int = 200,
+    private val requiredStableFrames: Int = 3
+) {
+    data class Entry(
+        val boundaryId: Long,
+        val candle: OHLCRecognizer.Candle,
+        val stableFrames: Int
+    )
+
+    private val entries = ArrayDeque<Entry>()
+    private var lastBoundaryId = -1L
+
+    init {
+        require(capacity >= 35) { "capacity must retain at least 35 closes" }
+        require(requiredStableFrames >= 1) { "requiredStableFrames must be positive" }
+    }
+
+    @Synchronized
+    fun record(
+        boundaryId: Long,
+        candidate: OHLCRecognizer.Candle?,
+        stableFrames: Int,
+        priceScaleValidated: Boolean
+    ): Boolean {
+        if (boundaryId <= lastBoundaryId) return false
+        lastBoundaryId = boundaryId
+        val candle = candidate ?: return false
+        if (!priceScaleValidated || stableFrames < requiredStableFrames) return false
+        if (candle.open <= 0.0 || candle.high <= 0.0 ||
+            candle.low <= 0.0 || candle.close <= 0.0
+        ) return false
+        val direction = when (candle.direction) {
+            "бычья" -> 1
+            "медвежья" -> -1
+            else -> 0
+        }
+        if (!OHLCRecognizer.isValidOhlc(
+                candle.open, candle.high, candle.low, candle.close, direction
+            )
+        ) return false
+        entries.addLast(Entry(boundaryId, candle, stableFrames))
+        while (entries.size > capacity) entries.removeFirst()
+        return true
+    }
+
+    @Synchronized
+    fun snapshot(): List<Entry> = entries.toList()
+
+    @Synchronized
+    fun closes(): List<Double> = entries.map { it.candle.close }
+
+    @Synchronized
+    fun size(): Int = entries.size
+}

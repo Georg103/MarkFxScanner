@@ -57,8 +57,14 @@ class ScannerService : Service() {
     private var frameCount = 0
     private val ohlcHistory = OhlcHistory(requiredStableFrames = 3)
     private val candleCloseHistory = CandleCloseHistory(capacity = 200)
-    private data class StableCloseSnapshot(val close: Double?, val frame: Int)
-    @Volatile private var latestStableSnapshot = StableCloseSnapshot(null, -1)
+    private val closedCandleHistory = ClosedCandleHistory(capacity = 200, requiredStableFrames = 3)
+    private data class StableCloseSnapshot(
+        val candle: OHLCRecognizer.Candle?,
+        val stableFrames: Int,
+        val frame: Int,
+        val priceScaleValidated: Boolean
+    )
+    @Volatile private var latestStableSnapshot = StableCloseSnapshot(null, 0, -1, false)
 
     // Согласование нескольких последовательных кадров отсекает разовые цветовые всплески.
     private var previousFrameSignature: FrameSignature? = null
@@ -66,6 +72,7 @@ class ScannerService : Service() {
     private data class FrameSignature(val candidates: Int, val green: Int, val red: Int, val trend: String)
     @Volatile private var priceScaleText = "ожидаем чтение ценовой шкалы"
     @Volatile private var priceScaleLevels: List<PriceScaleReader.PriceLevel> = emptyList()
+    @Volatile private var priceScaleReadFrame = -1
     @Volatile private var lastDetailsText = "Детали появятся после анализа кадра"
     @Volatile private var lastRenderedDetails = ""
     @Volatile private var priceOcrRunning = false
@@ -288,9 +295,14 @@ class ScannerService : Service() {
         val stableOhlc = ohlcHistory.update(ohlc.candles)
         // Сохраняем только правый (самый новый по экрану) стабильный кандидат.
         // Он остаётся экспериментальным и не считается подтверждённым OHLC.
+        val newestStable = stableOhlc.maxByOrNull { it.candle.x }
+        val scaleValidated = PriceScaleReader.validatedLevels(priceScaleLevels).size >= 2
+        val scaleFresh = priceScaleReadFrame >= 0 && frameCount - priceScaleReadFrame in 0..180
         latestStableSnapshot = StableCloseSnapshot(
-            stableOhlc.maxByOrNull { it.candle.x }?.candle?.close,
-            frameCount
+            newestStable?.candle,
+            newestStable?.stableFrames ?: 0,
+            frameCount,
+            scaleValidated && scaleFresh
         )
         updateCapture("Захват активен • кадров: $frameCount")
         val trend = vision.recentTrend
@@ -323,20 +335,40 @@ class ScannerService : Service() {
             trend.contains("боковое") -> "НАБЛЮДЕНИЕ: СМЕШАННАЯ КАРТИНА$stabilityLabel"
             else -> "НАПРАВЛЕНИЕ НЕЯСНО$stabilityLabel"
         }
+        val validatedCloses = closedCandleHistory.closes()
+        val indicators = TechnicalAnalysis.analyze(validatedCloses)
+        val signalReport = SignalExplanation.from(
+            indicators,
+            hasValidatedCloseHistory = validatedCloses.size >= 35
+        )
         val signalState = SignalPresentation.create(
-            SignalExplanation.from(null, false),
-            hasValidatedCloseHistory = false,
+            signalReport,
+            hasValidatedCloseHistory = validatedCloses.size >= 35,
             boundaryId = candleBoundaryCount.toLong(),
             sourceFrame = frameCount,
             currentFrame = frameCount
         )
+        val indicatorSummary = if (indicators.rsi14 == null || indicators.ema9 == null ||
+            indicators.ema21 == null || indicators.macd == null ||
+            indicators.macdSignal == null || indicators.macdHistogram == null
+        ) {
+            "Недостаточно проверенных закрытий: ${validatedCloses.size}/35"
+        } else {
+            "RSI(14): ${"%.2f".format(indicators.rsi14)} | " +
+                "EMA(9): ${"%.5f".format(indicators.ema9)} | " +
+                "EMA(21): ${"%.5f".format(indicators.ema21)} | " +
+                "MACD: ${"%.6f".format(indicators.macd)} | " +
+                "сигнальная: ${"%.6f".format(indicators.macdSignal)} | " +
+                "гистограмма: ${"%.6f".format(indicators.macdHistogram)} | " +
+                "оценка: ${indicators.signal}"
+        }
         updateStatus(
             "${signalState.headline}\\n" +
             "${signalState.explanation}\\n" +
             headline + "\\n" +
             "Визуальных кандидатов: ${vision.greenBars + vision.redBars}  |  Зелёных: ${vision.greenBars}  Красных: ${vision.redBars}\\n" +
             "Последняя группа: ${vision.lastDirection}\\n" +
-            "BUY / SELL: заблокированы до проверки закрытых свечей"
+            "История закрытых свечей: ${validatedCloses.size}/35 • сигнал формируется только после проверки данных"
         )
         val patternAgreement = when {
             vision.patternDirection == "нет" -> "паттерн не добавляет подтверждения"
@@ -346,28 +378,6 @@ class ScannerService : Service() {
             vision.patternDirection.contains("вниз") && vision.recentTrend.contains("вниз") ->
                 "предварительное совпадение направления вниз"
             else -> "нет совпадения или недостаточно данных"
-        }
-        // Рассчитываем индикаторы только как экспериментальную диагностику:
-        // буфер пока содержит пиксельные кандидаты, а не подтверждённые закрытия свечей.
-        val experimentalCloses = candleCloseHistory.snapshot()
-        val experimentalIndicators = TechnicalAnalysis.analyze(experimentalCloses)
-        val experimentalIndicatorText = if (
-            experimentalIndicators.rsi14 == null ||
-            experimentalIndicators.ema9 == null ||
-            experimentalIndicators.ema21 == null ||
-            experimentalIndicators.macd == null ||
-            experimentalIndicators.macdSignal == null ||
-            experimentalIndicators.macdHistogram == null
-        ) {
-            "Недостаточно кандидатов: ${experimentalCloses.size}/35; значения пока не рассчитаны"
-        } else {
-            "RSI(14): ${"%.2f".format(experimentalIndicators.rsi14)} | " +
-                "EMA(9): ${"%.5f".format(experimentalIndicators.ema9)} | " +
-                "EMA(21): ${"%.5f".format(experimentalIndicators.ema21)} | " +
-                "MACD: ${"%.6f".format(experimentalIndicators.macd)} | " +
-                "сигнальная: ${"%.6f".format(experimentalIndicators.macdSignal)} | " +
-                "гистограмма: ${"%.6f".format(experimentalIndicators.macdHistogram)} | " +
-                "оценка: ${experimentalIndicators.signal}"
         }
         lastDetailsText =
             "Последние группы: ${vision.recentCount}\\n" +
@@ -381,7 +391,7 @@ class ScannerService : Service() {
             "Кандидаты тел: ${vision.bodyCandidates}\\n" +
             "Согласование кадров: ${stableFrameCount} подряд; нужно 3\\n" +
             "Размер кадра: ${image.width} × ${image.height}px; stride: ${plane.rowStride}/${plane.pixelStride}\\n" +
-            "Область анализа: X 1–88%, Y 18–74% кадра\\n" +
+            "Область анализа: X 25–62%, Y 18–74%; ценовая шкала и правая панель исключены\\n" +
             "Исключение панели: ${overlayRect?.let { "${it.left},${it.top}–${it.right},${it.bottom}" } ?: "нет"}\\n" +
             "Возможные тени: ${vision.wickCandidates}\\n" +
             "Проверка теней: ${vision.wickSummary}\\n" +
@@ -393,7 +403,7 @@ class ScannerService : Service() {
             "Фильтр: цвет + геометрия + непрерывность; тени оцениваются отдельно\\n" +
             "ВНИМАНИЕ: найденные объекты — кандидаты, не подтверждённые свечи\\n" +
             "Распознавание тел и теней экспериментальное; OHLC не подтверждены\\n" +
-            "RSI / EMA / MACD (ЭКСПЕРИМЕНТАЛЬНО): $experimentalIndicatorText\\n" +
+            "RSI / EMA / MACD по закрытым свечам: $indicatorSummary\\n" +
             "Свечи и OHLC ещё не подтверждены распознаванием\\n" +
             "Таймер свечи S10: $candleTimerText\\n" +
             "Переходов таймера к новой свече замечено: $candleBoundaryCount\\n" +
@@ -434,12 +444,48 @@ class ScannerService : Service() {
                         candleBoundaryCount++
                         val eventTime = System.currentTimeMillis()
                         recordJournalEntry(SignalJournal.Entry(eventTime, eventTime, SignalJournal.Direction.NONE, "Нет подтверждённых закрытых свечей; BUY/SELL заблокированы"))
-                        // Фиксируем максимум одно значение на подтверждённый переход таймера.
-                        // Это диагностическая история пиксельных кандидатов, не источник сигналов.
-                        closeAtTimerRead.close?.let { candleCloseHistory.record(candleBoundaryCount.toLong(), it) }
+                        // Допускаем свечу к индикаторам только после стабильного распознавания,
+                        // проверки OHLC, свежей ценовой шкалы и перехода таймера.
+                        val acceptedClose = closedCandleHistory.record(
+                            boundaryId = candleBoundaryCount.toLong(),
+                            candidate = closeAtTimerRead.candle,
+                            stableFrames = closeAtTimerRead.stableFrames,
+                            priceScaleValidated = closeAtTimerRead.priceScaleValidated &&
+                                timerReadFrame - closeAtTimerRead.frame in 0..18
+                        )
+                        closeAtTimerRead.candle?.close?.let {
+                            candleCloseHistory.record(candleBoundaryCount.toLong(), it)
+                        }
+                        val boundaryCloses = closedCandleHistory.closes()
+                        val boundaryIndicators = TechnicalAnalysis.analyze(boundaryCloses)
+                        val boundaryReport = SignalExplanation.from(
+                            boundaryIndicators,
+                            hasValidatedCloseHistory = boundaryCloses.size >= 35
+                        )
+                        val boundaryState = SignalPresentation.create(
+                            boundaryReport,
+                            hasValidatedCloseHistory = boundaryCloses.size >= 35,
+                            boundaryId = candleBoundaryCount.toLong(),
+                            sourceFrame = timerReadFrame,
+                            currentFrame = timerReadFrame
+                        )
+                        val journalDirection = when (boundaryState.direction) {
+                            SignalPresentation.Direction.BUY -> SignalJournal.Direction.BUY
+                            SignalPresentation.Direction.SELL -> SignalJournal.Direction.SELL
+                            SignalPresentation.Direction.NONE -> SignalJournal.Direction.NONE
+                        }
+                        recordJournalEntry(
+                            SignalJournal.Entry(
+                                candleBoundaryCount.toLong(),
+                                System.currentTimeMillis(),
+                                if (acceptedClose) journalDirection else SignalJournal.Direction.NONE,
+                                if (acceptedClose) boundaryState.explanation else
+                                    "Закрытие пропущено: OHLC нестабилен или ценовая шкала не подтверждена"
+                            )
+                        )
                         // Не стираем кандидат, распознанный уже после кадра OCR.
                         if (latestStableSnapshot.frame <= timerReadFrame) {
-                            latestStableSnapshot = StableCloseSnapshot(null, timerReadFrame)
+                            latestStableSnapshot = StableCloseSnapshot(null, 0, timerReadFrame, false)
                         }
                         ohlcHistory.reset()
                         previousFrameSignature = null
@@ -454,6 +500,7 @@ class ScannerService : Service() {
         // OCR выполняется периодически, а не на каждом кадре, чтобы не перегружать устройство.
         if (frameCount % 90 == 0 && !priceOcrRunning) {
             priceOcrRunning = true
+            val priceReadFrame = frameCount
             PriceScaleReader.read(bytes, image.width, image.height, plane.rowStride, plane.pixelStride) { levels, recognized ->
                 // OCR callback выполняется вне capture-потока. Публикуем результат
                 // через тот же Handler, что и analyzeFrame(), чтобы состояние шкалы
@@ -461,6 +508,7 @@ class ScannerService : Service() {
                 captureHandler?.post {
                     priceOcrRunning = false
                     priceScaleLevels = levels
+                    priceScaleReadFrame = priceReadFrame
                     if (recognized != priceScaleText) {
                         priceScaleText = recognized
                         // Полный текст анализа обновится на следующем кадре;

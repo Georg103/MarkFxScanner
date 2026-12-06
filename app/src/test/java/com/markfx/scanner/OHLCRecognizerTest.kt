@@ -110,7 +110,7 @@ class OHLCRecognizerTest {
         val bytes = frame()
         drawCandle(bytes, 55, 1)
         drawCandle(bytes, 100, -1)
-        drawCandle(bytes, 145, 1)
+        drawCandle(bytes, 115, 1)
 
         val result = OHLCRecognizer.recognize(
             bytes, width, height, rowStride, pixelStride, null, levels
@@ -118,6 +118,16 @@ class OHLCRecognizerTest {
 
         assertEquals(3, result.candles.size)
         assertEquals(listOf("бычья", "медвежья", "бычья"), result.candles.map { it.direction })
+    }
+
+    @Test
+    fun ignoresCandleLikeObjectInRightPriceScaleArea() {
+        val bytes = frame()
+        drawCandle(bytes, 150, 1)
+        val result = OHLCRecognizer.recognize(
+            bytes, width, height, rowStride, pixelStride, null, levels
+        )
+        assertTrue(result.candles.isEmpty())
     }
 
     @Test

@@ -48,7 +48,7 @@ object OHLCRecognizer {
 
         // Анализируем только полотно графика, исключая правую цветную шкалу BUY/SELL.
         val left = (width * 0.25f).toInt()
-        val right = (width * 0.69f).toInt()
+        val right = (width * 0.62f).toInt()
         val top = (height * 0.18f).toInt()
         val bottom = (height * 0.74f).toInt()
 

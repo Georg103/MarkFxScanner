@@ -1,0 +1,49 @@
+package com.markfx.scanner
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ClosedCandleHistoryTest {
+    private fun bullish() = OHLCRecognizer.Candle(
+        x = 100, open = 1.1000, high = 1.1020, low = 1.0990,
+        close = 1.1010, direction = "бычья"
+    )
+
+    @Test
+    fun acceptsOnlyStableOhlcAtValidatedTimerBoundaries() {
+        val history = ClosedCandleHistory()
+        assertFalse(history.record(1, bullish(), 2, true))
+        assertFalse(history.record(2, bullish(), 3, false))
+        assertFalse(history.record(3, null, 3, true))
+        assertTrue(history.record(4, bullish(), 3, true))
+        assertFalse(history.record(4, bullish(), 3, true))
+        assertEquals(listOf(1.1010), history.closes())
+    }
+
+    @Test
+    fun rejectsInvalidOhlcAndUnknownDirection() {
+        val history = ClosedCandleHistory()
+        assertFalse(history.record(1, bullish().copy(high = 1.1005), 3, true))
+        assertFalse(history.record(2, bullish().copy(direction = "неизвестно"), 3, true))
+        assertEquals(0, history.size())
+    }
+
+    @Test
+    fun keepsNewestClosesWithinCapacity() {
+        val history = ClosedCandleHistory(capacity = 35)
+        for (boundary in 1L..40L) {
+            val candle = bullish().copy(
+                open = 1.0 + boundary / 100000.0,
+                high = 1.003 + boundary / 100000.0,
+                low = 0.999 + boundary / 100000.0,
+                close = 1.002 + boundary / 100000.0
+            )
+            assertTrue(history.record(boundary, candle, 3, true))
+        }
+        assertEquals(35, history.size())
+        assertEquals(1.00206, history.closes().first(), 0.0000001)
+        assertEquals(1.00240, history.closes().last(), 0.0000001)
+    }
+}
