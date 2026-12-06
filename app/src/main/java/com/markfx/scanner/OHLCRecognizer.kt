@@ -95,9 +95,13 @@ object OHLCRecognizer {
                 while (iterator.hasNext()) {
                     val candidate = iterator.next()
                     if (candidate.direction != seed.direction || candidate.y - lastY !in 1..2) continue
-                    val overlap = minOf(maxX, candidate.right) - maxOf(minX, candidate.left) + 1
-                    val minWidth = minOf(maxX - minX + 1, candidate.width)
-                    if (overlap >= maxOf(2, (minWidth * 0.45f).toInt())) {
+                    // Все строки тела должны оставаться около одной вертикальной оси.
+                    // Проверяем перекрытие с исходной строкой, а не с расширяющейся
+                    // общей рамкой: это не даёт цепочке соседних объектов слиться в одну свечу.
+                    val overlap = minOf(seed.right, candidate.right) - maxOf(seed.left, candidate.left) + 1
+                    val minWidth = minOf(seed.width, candidate.width)
+                    val aligned = abs(candidate.center - seed.center) <= 3
+                    if (aligned && overlap >= maxOf(2, (minWidth * 0.45f).toInt())) {
                         cluster.add(candidate)
                         lastY = candidate.y
                         minX = minOf(minX, candidate.left)
