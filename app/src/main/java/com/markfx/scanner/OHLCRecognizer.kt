@@ -122,13 +122,14 @@ object OHLCRecognizer {
         var rejected = 0
         val candles = bodies.distinctBy { it.x / 2 to it.top / 3 }.mapNotNull { body ->
             val x = body.x.coerceIn(left, right - 1)
-            fun sameColour(y: Int): Boolean = directionAt(x, y) == body.direction
-            fun wickEnd(from: Int, step: Int): Int? {
+            // Центр тела иногда попадает на антиалиасинг/пустой пиксель.
+            // Проверяем узкую центральную полосу, но не расширяем её до соседней свечи.
+            fun wickEnd(from: Int, step: Int, scanX: Int): Int? {
                 var y = from
                 var last: Int? = null
                 var run = 0
                 while (y in top until bottom && abs(y - from) <= 260) {
-                    if (sameColour(y)) {
+                    if (directionAt(scanX, y) == body.direction) {
                         run++
                         last = y
                     } else if (run > 0) break
@@ -137,8 +138,11 @@ object OHLCRecognizer {
                 return if (run >= 2) last else null
             }
 
-            val highY = wickEnd(body.top - 1, -1) ?: run { rejected++; return@mapNotNull null }
-            val lowY = wickEnd(body.bottom + 1, 1) ?: run { rejected++; return@mapNotNull null }
+            val wickXs = (x - 2..x + 2).filter { it in left until right }
+            val highY = wickXs.mapNotNull { wickEnd(body.top - 1, -1, it) }
+                .minOrNull() ?: run { rejected++; return@mapNotNull null }
+            val lowY = wickXs.mapNotNull { wickEnd(body.bottom + 1, 1, it) }
+                .maxOrNull() ?: run { rejected++; return@mapNotNull null }
             val openY = if (body.direction > 0) body.bottom else body.top
             val closeY = if (body.direction > 0) body.top else body.bottom
             val open = PriceScaleReader.priceAtY(openY.toFloat(), levels)
