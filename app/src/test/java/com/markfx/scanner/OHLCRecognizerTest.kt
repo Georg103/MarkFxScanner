@@ -89,16 +89,20 @@ class OHLCRecognizerTest {
     }
 
     @Test
-    fun ignoresColoredObjectsInsideExcludedOverlay() {
+    fun refusesToGuessPricesWithoutValidatedScale() {
         val bytes = frame()
         drawCandle(bytes, 80, 1)
+        val invalidLevels = listOf(
+            PriceScaleReader.PriceLevel(1.0900, 40f, "1.0900", 190f),
+            PriceScaleReader.PriceLevel(1.1200, 140f, "1.1200", 190f)
+        )
 
         val result = OHLCRecognizer.recognize(
-            bytes, width, height, rowStride, pixelStride,
-            android.graphics.Rect(75, 65, 86, 115), levels
+            bytes, width, height, rowStride, pixelStride, null, invalidLevels
         )
 
         assertTrue(result.candles.isEmpty())
+        assertEquals("шкала не откалибрована", result.message)
     }
 
     @Test
