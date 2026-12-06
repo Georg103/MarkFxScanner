@@ -375,6 +375,9 @@ class ScannerService : Service() {
                         // Фиксируем максимум одно значение на подтверждённый переход таймера.
                         // Это диагностическая история пиксельных кандидатов, не источник сигналов.
                         latestStableClose?.let { candleCloseHistory.record(candleBoundaryCount.toLong(), it) }
+                        // Не переносим закрытие предыдущего цикла в следующий,
+                        // если после границы новый кандидат ещё не распознан.
+                        latestStableClose = null
                         ohlcHistory.reset()
                         previousFrameSignature = null
                         stableFrameCount = 0
