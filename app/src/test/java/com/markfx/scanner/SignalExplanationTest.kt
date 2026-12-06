@@ -1,0 +1,48 @@
+package com.markfx.scanner
+
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SignalExplanationTest {
+    private fun bullishResult() = TechnicalAnalysis.Result(
+        rsi14 = 60.0,
+        ema9 = 1.1010,
+        ema21 = 1.1000,
+        macd = 0.0004,
+        macdSignal = 0.0002,
+        macdHistogram = 0.0002,
+        signal = TechnicalAnalysis.Signal.UP,
+        explanation = "test bullish alignment"
+    )
+
+    @Test
+    fun unvalidatedHistoryAlwaysBlocksActionableReport() {
+        val report = SignalExplanation.from(bullishResult(), false)
+
+        assertFalse(report.isActionable)
+        assertTrue(report.headline.startsWith("НЕТ СИГНАЛА"))
+    }
+
+    @Test
+    fun validatedBullishResultExplainsSupportingFactors() {
+        val report = SignalExplanation.from(bullishResult(), true)
+
+        assertTrue(report.isActionable)
+        assertTrue(report.headline.startsWith("BUY:"))
+        assertTrue(report.supportingFactors.any { it.contains("EMA 9") })
+        assertTrue(report.supportingFactors.any { it.contains("MACD") })
+        assertTrue(report.supportingFactors.any { it.contains("RSI") })
+    }
+
+    @Test
+    fun noneSignalIsNotActionableEvenWithValidatedHistory() {
+        val base = bullishResult()
+        val neutral = base.copy(signal = TechnicalAnalysis.Signal.NONE, explanation = "mixed factors")
+
+        val report = SignalExplanation.from(neutral, true)
+
+        assertFalse(report.isActionable)
+        assertTrue(report.headline.startsWith("НЕТ СИГНАЛА"))
+    }
+}
