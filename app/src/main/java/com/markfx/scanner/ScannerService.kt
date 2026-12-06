@@ -495,7 +495,7 @@ class ScannerService : Service() {
     }
 
     private fun updateStatus(message: String) {
-        val readable = message.replace("\\\\n", "\n")
+        val readable = message.replace("\\n", "\n")
         statusText?.post { statusText?.text = readable }
     }
 
