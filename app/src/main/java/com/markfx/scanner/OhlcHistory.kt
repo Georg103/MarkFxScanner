@@ -38,6 +38,18 @@ class OhlcHistory(
         val next = linkedMapOf<Int, Tracked>()
 
         for (candle in candidates.sortedBy { it.x }) {
+            // Повторно проверяем числовые инварианты на границе истории:
+            // некорректный кандидат не должен накапливать межкадровую стабильность.
+            val direction = when (candle.direction) {
+                "бычья" -> 1
+                "медвежья" -> -1
+                else -> 0
+            }
+            if (!OHLCRecognizer.isValidOhlc(
+                    candle.open, candle.high, candle.low, candle.close, direction
+                )
+            ) continue
+
             // Несколько сегментов одного кадра могут описать один и тот же объект.
             // Не позволяем повторному X перезаписать уже учтённого кандидата.
             if (candle.x in next) continue
