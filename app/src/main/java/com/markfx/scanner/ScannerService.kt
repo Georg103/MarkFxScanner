@@ -180,8 +180,8 @@ class ScannerService : Service() {
             y = 100
             // Keep the draggable panel compact so its moving exclusion mask does not
             // hide most of the chart from the fixed screen-space analysis region.
-            width = (120f * resources.displayMetrics.density).toInt()
-                .coerceAtMost((resources.displayMetrics.widthPixels * 0.36f).toInt())
+            width = (112f * resources.displayMetrics.density).toInt()
+                .coerceAtMost((resources.displayMetrics.widthPixels * 0.32f).toInt())
                 .coerceAtLeast(120)
         }
         panel = root
