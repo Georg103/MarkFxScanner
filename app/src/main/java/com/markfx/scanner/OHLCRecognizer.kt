@@ -46,8 +46,9 @@ object OHLCRecognizer {
         val levels = PriceScaleReader.validatedLevels(rawLevels)
         if (levels.size < 2) return Result(emptyList(), "шкала не откалибрована", 0)
 
-        val left = (width * 0.01f).toInt()
-        val right = (width * 0.88f).toInt()
+        // Анализируем только полотно графика, исключая правую цветную шкалу BUY/SELL.
+        val left = (width * 0.25f).toInt()
+        val right = (width * 0.69f).toInt()
         val top = (height * 0.18f).toInt()
         val bottom = (height * 0.74f).toInt()
 
