@@ -347,6 +347,28 @@ class ScannerService : Service() {
                 "предварительное совпадение направления вниз"
             else -> "нет совпадения или недостаточно данных"
         }
+        // Рассчитываем индикаторы только как экспериментальную диагностику:
+        // буфер пока содержит пиксельные кандидаты, а не подтверждённые закрытия свечей.
+        val experimentalCloses = candleCloseHistory.snapshot()
+        val experimentalIndicators = TechnicalAnalysis.analyze(experimentalCloses)
+        val experimentalIndicatorText = if (
+            experimentalIndicators.rsi14 == null ||
+            experimentalIndicators.ema9 == null ||
+            experimentalIndicators.ema21 == null ||
+            experimentalIndicators.macd == null ||
+            experimentalIndicators.macdSignal == null ||
+            experimentalIndicators.macdHistogram == null
+        ) {
+            "Недостаточно кандидатов: ${experimentalCloses.size}/35; значения пока не рассчитаны"
+        } else {
+            "RSI(14): ${"%.2f".format(experimentalIndicators.rsi14)} | " +
+                "EMA(9): ${"%.5f".format(experimentalIndicators.ema9)} | " +
+                "EMA(21): ${"%.5f".format(experimentalIndicators.ema21)} | " +
+                "MACD: ${"%.6f".format(experimentalIndicators.macd)} | " +
+                "сигнальная: ${"%.6f".format(experimentalIndicators.macdSignal)} | " +
+                "гистограмма: ${"%.6f".format(experimentalIndicators.macdHistogram)} | " +
+                "оценка: ${experimentalIndicators.signal}"
+        }
         lastDetailsText =
             "Последние группы: ${vision.recentCount}\\n" +
             "Цветовой уклон: ${vision.recentTrend}\\n" +
@@ -371,7 +393,7 @@ class ScannerService : Service() {
             "Фильтр: цвет + геометрия + непрерывность; тени оцениваются отдельно\\n" +
             "ВНИМАНИЕ: найденные объекты — кандидаты, не подтверждённые свечи\\n" +
             "Распознавание тел и теней экспериментальное; OHLC не подтверждены\\n" +
-            "RSI / EMA / MACD: не рассчитываются без настоящих цен закрытия\\n" +
+            "RSI / EMA / MACD (ЭКСПЕРИМЕНТАЛЬНО): $experimentalIndicatorText\\n" +
             "Свечи и OHLC ещё не подтверждены распознаванием\\n" +
             "Таймер свечи S10: $candleTimerText\\n" +
             "Переходов таймера к новой свече замечено: $candleBoundaryCount\\n" +
@@ -385,7 +407,7 @@ class ScannerService : Service() {
             "Кандидатных закрытий в буфере: ${candleCloseHistory.size()} / 200\\n" +
             "Последние закрытия (экспериментальные): ${candleCloseHistory.snapshot().takeLast(5).joinToString(", ") { "%.5f".format(it) }}\\n" +
             "Последние стабильные кандидаты: ${stableOhlc.takeLast(3).joinToString(" | ") { "O ${"%.5f".format(it.candle.open)} H ${"%.5f".format(it.candle.high)} L ${"%.5f".format(it.candle.low)} C ${"%.5f".format(it.candle.close)} (${it.stableFrames} кадра)" }}\\n" +
-            "ВНИМАНИЕ: стабильность кадров не подтверждает закрытие свечи; индикаторы пока не подключены\\n" +
+            "ВНИМАНИЕ: индикаторы рассчитаны по пиксельным кандидатам и не являются торговым подтверждением\\n" +
             "BUY / SELL автоматически не выдаются"
         updateDetails(lastDetailsText)
 
