@@ -38,11 +38,11 @@ class CandleBoundaryTrackerTest {
         assertFalse(tracker.observe(9).boundaryDetected)
     }
 
-    @Test fun upwardOcrJumpWithoutObservedZeroIsRejected() {
+    @Test fun upwardOcrJumpBeforeFinalSecondsIsRejected() {
         val tracker = CandleBoundaryTracker()
-        tracker.observe(3)
-        tracker.observe(2)
-        tracker.observe(1)
+        tracker.observe(6)
+        tracker.observe(5)
+        tracker.observe(4)
         assertFalse(tracker.observe(10).boundaryDetected)
     }
 
