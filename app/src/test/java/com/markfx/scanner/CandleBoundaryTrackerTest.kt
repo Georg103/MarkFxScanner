@@ -37,4 +37,33 @@ class CandleBoundaryTrackerTest {
         assertEquals(1, tracker.observe(10).stableReads)
         assertFalse(tracker.observe(9).boundaryDetected)
     }
+
+    @Test fun upwardOcrJumpWithoutObservedZeroIsRejected() {
+        val tracker = CandleBoundaryTracker()
+        tracker.observe(3)
+        tracker.observe(2)
+        tracker.observe(1)
+        assertFalse(tracker.observe(10).boundaryDetected)
+    }
+
+    @Test fun rolloverRequiresZeroAndStartsANewStabilitySequence() {
+        val tracker = CandleBoundaryTracker()
+        tracker.observe(2)
+        tracker.observe(1)
+        tracker.observe(0)
+        val rollover = tracker.observe(10)
+        assertTrue(rollover.boundaryDetected)
+        assertEquals(1, rollover.stableReads)
+        assertFalse(tracker.observe(10).boundaryDetected)
+        assertFalse(tracker.observe(9).boundaryDetected)
+    }
+
+    @Test fun missingReadingDisarmsZeroConfirmation() {
+        val tracker = CandleBoundaryTracker()
+        tracker.observe(1)
+        tracker.observe(0)
+        assertFalse(tracker.observe(null).boundaryDetected)
+        assertFalse(tracker.observe(10).boundaryDetected)
+    }
+
 }
