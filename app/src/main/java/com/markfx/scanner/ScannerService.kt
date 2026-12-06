@@ -362,8 +362,15 @@ class ScannerService : Service() {
                     candleTimerText = "не распознан (ожидаем S10 и mm:ss)"
                 } else {
                     val previous = lastTimerSeconds
-                    if (previous >= 0 && reading.seconds > previous && previous <= 1 && reading.seconds >= 8 && timerStableReads >= 2) {
+                    if (previous >= 0 && reading.seconds > previous &&
+                        previous <= 1 && reading.seconds >= 8 && timerStableReads >= 2
+                    ) {
+                        // A confirmed S10 rollover starts a new candle cycle.
+                        // Discard cross-frame matches from the previous cycle.
                         candleBoundaryCount++
+                        ohlcHistory.reset()
+                        previousFrameSignature = null
+                        stableFrameCount = 0
                     }
                     timerStableReads = if (previous == reading.seconds || previous == reading.seconds + 1 || previous == reading.seconds - 1) timerStableReads + 1 else 1
                     lastTimerSeconds = reading.seconds
