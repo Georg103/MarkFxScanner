@@ -106,6 +106,45 @@ class OHLCRecognizerTest {
     }
 
     @Test
+    fun recognizesSeveralSeparatedCandlesIndependently() {
+        val bytes = frame()
+        drawCandle(bytes, 55, 1)
+        drawCandle(bytes, 100, -1)
+        drawCandle(bytes, 145, 1)
+
+        val result = OHLCRecognizer.recognize(
+            bytes, width, height, rowStride, pixelStride, null, levels
+        )
+
+        assertEquals(3, result.candles.size)
+        assertEquals(listOf("бычья", "медвежья", "бычья"), result.candles.map { it.direction })
+    }
+
+    @Test
+    fun thinVerticalWickAloneIsNotAcceptedAsCandleBody() {
+        val bytes = frame()
+        for (y in 70..110) paint(bytes, 80, y, 1)
+
+        val result = OHLCRecognizer.recognize(
+            bytes, width, height, rowStride, pixelStride, null, levels
+        )
+
+        assertTrue(result.candles.isEmpty())
+    }
+
+    @Test
+    fun longHorizontalColoredLineIsNotAcceptedAsCandleBody() {
+        val bytes = frame()
+        for (x in 20..170) paint(bytes, x, 90, 1)
+
+        val result = OHLCRecognizer.recognize(
+            bytes, width, height, rowStride, pixelStride, null, levels
+        )
+
+        assertTrue(result.candles.isEmpty())
+    }
+
+    @Test
     fun malformedFrameIsRejectedWithoutThrowing() {
         val result = OHLCRecognizer.recognize(
             ByteArray(12), width, height, rowStride, pixelStride, null, levels
