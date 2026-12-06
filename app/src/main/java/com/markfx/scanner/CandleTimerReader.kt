@@ -7,7 +7,7 @@ import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import kotlin.math.abs
 
 /**
- * Searches the chart's right-hand live-candle area for the S10 label and its
+ * Searches the chart's central-right live-candle area for the S10 label and its
  * nearby countdown. The vertical position is not fixed: it follows the live
  * price line as the chart moves.
  */
@@ -36,8 +36,8 @@ object CandleTimerReader {
 
         // Search a broad chart strip. Unlike the earlier implementation, this
         // does not assume the timer stays at one fixed Y coordinate.
-        val left = (width * 0.58f).toInt().coerceIn(0, width - 1)
-        val right = (width * 0.82f).toInt().coerceIn(left + 1, width)
+        val left = (width * 0.48f).toInt().coerceIn(0, width - 1)
+        val right = (width * 0.72f).toInt().coerceIn(left + 1, width)
         val top = (height * 0.18f).toInt().coerceIn(0, height - 1)
         val bottom = (height * 0.75f).toInt().coerceIn(top + 1, height)
         val cropWidth = right - left
