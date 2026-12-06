@@ -65,8 +65,7 @@ class ScannerService : Service() {
     @Volatile private var priceOcrRunning = false
     @Volatile private var candleTimerText = "таймер ещё не распознан"
     @Volatile private var candleTimerRunning = false
-    @Volatile private var lastTimerSeconds = -1
-    @Volatile private var timerStableReads = 0
+    private val candleBoundaryTracker = CandleBoundaryTracker()
     @Volatile private var candleBoundaryCount = 0
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -365,13 +364,11 @@ class ScannerService : Service() {
             CandleTimerReader.read(bytes, image.width, image.height, plane.rowStride, plane.pixelStride) { reading ->
                 candleTimerRunning = false
                 if (reading == null) {
-                    timerStableReads = 0
+                    candleBoundaryTracker.observe(null)
                     candleTimerText = "не распознан (ожидаем S10 и mm:ss)"
                 } else {
-                    val previous = lastTimerSeconds
-                    if (previous >= 0 && reading.seconds > previous &&
-                        previous <= 1 && reading.seconds >= 8 && timerStableReads >= 2
-                    ) {
+                    val observation = candleBoundaryTracker.observe(reading.seconds)
+                    if (observation.boundaryDetected) {
                         // A confirmed S10 rollover starts a new candle cycle.
                         // Discard cross-frame matches from the previous cycle.
                         candleBoundaryCount++
@@ -382,9 +379,7 @@ class ScannerService : Service() {
                         previousFrameSignature = null
                         stableFrameCount = 0
                     }
-                    timerStableReads = if (previous == reading.seconds || previous == reading.seconds + 1 || previous == reading.seconds - 1) timerStableReads + 1 else 1
-                    lastTimerSeconds = reading.seconds
-                    candleTimerText = "${reading.label} • стабильных чтений: $timerStableReads"
+                    candleTimerText = "${reading.label} • стабильных чтений: ${observation.stableReads}"
                 }
             }
         }
