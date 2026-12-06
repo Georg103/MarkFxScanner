@@ -51,6 +51,8 @@ class ScannerService : Service() {
     private var captureHandler: Handler? = null
     private var frameCount = 0
     private val ohlcHistory = OhlcHistory(requiredStableFrames = 3)
+    private val candleCloseHistory = CandleCloseHistory(capacity = 200)
+    @Volatile private var latestStableClose: Double? = null
 
     // Согласование нескольких последовательных кадров отсекает разовые цветовые всплески.
     private var previousFrameSignature: FrameSignature? = null
@@ -268,6 +270,9 @@ class ScannerService : Service() {
             overlayRect, priceScaleLevels
         )
         val stableOhlc = ohlcHistory.update(ohlc.candles)
+        // Сохраняем только правый (самый новый по экрану) стабильный кандидат.
+        // Он остаётся экспериментальным и не считается подтверждённым OHLC.
+        latestStableClose = stableOhlc.maxByOrNull { it.candle.x }?.candle?.close
         updateCapture("Захват активен • кадров: $frameCount")
         val trend = vision.recentTrend
         val currentSignature = FrameSignature(
@@ -347,6 +352,8 @@ class ScannerService : Service() {
             "Это подписи шкалы, не подтверждённая текущая цена\\n" +
             "OHLC: ${ohlc.message}; отклонено: ${ohlc.rejected}\\n" +
             "Кандидатов, совпавших в 3 кадрах: ${stableOhlc.size}\\n" +
+            "Кандидатных закрытий в буфере: ${candleCloseHistory.size()} / 200\\n" +
+            "Последние закрытия (экспериментальные): ${candleCloseHistory.snapshot().takeLast(5).joinToString(", ") { "%.5f".format(it) }}\\n" +
             "Последние стабильные кандидаты: ${stableOhlc.takeLast(3).joinToString(" | ") { "O ${"%.5f".format(it.candle.open)} H ${"%.5f".format(it.candle.high)} L ${"%.5f".format(it.candle.low)} C ${"%.5f".format(it.candle.close)} (${it.stableFrames} кадра)" }}\\n" +
             "ВНИМАНИЕ: стабильность кадров не подтверждает закрытие свечи; индикаторы пока не подключены\\n" +
             "BUY / SELL автоматически не выдаются"
@@ -368,6 +375,9 @@ class ScannerService : Service() {
                         // A confirmed S10 rollover starts a new candle cycle.
                         // Discard cross-frame matches from the previous cycle.
                         candleBoundaryCount++
+                        // Фиксируем максимум одно значение на подтверждённый переход таймера.
+                        // Это диагностическая история пиксельных кандидатов, не источник сигналов.
+                        latestStableClose?.let { candleCloseHistory.record(candleBoundaryCount.toLong(), it) }
                         ohlcHistory.reset()
                         previousFrameSignature = null
                         stableFrameCount = 0
