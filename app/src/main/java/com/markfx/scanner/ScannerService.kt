@@ -134,7 +134,7 @@ class ScannerService : Service() {
         val explanationText = TextView(this).apply {
             text = SignalExplanation.from(null, false).let { report ->
                 (listOf(report.headline) + report.supportingFactors.map { "• $it" } +
-                    report.opposingFactors.map { "• $it" }).joinToString("\\n")
+                    report.opposingFactors.map { "• $it" }).joinToString("\n")
             }
             textSize = 12f
             setTextColor(Color.LTGRAY)
