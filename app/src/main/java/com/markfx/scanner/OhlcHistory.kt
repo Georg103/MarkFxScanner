@@ -36,7 +36,7 @@ class OhlcHistory(
             next[candle.x] = Tracked(candle, stable)
         }
         tracked.clear()
-        next.entries.takeLast(maxEntries).forEach { (x, value) -> tracked[x] = value }
+        next.entries.toList().takeLast(maxEntries).forEach { (x, value) -> tracked[x] = value }
         return tracked.values.toList()
             .filter { it.stableFrames >= requiredStableFrames }
             .map { StableCandidate(it.candle, it.stableFrames) }
