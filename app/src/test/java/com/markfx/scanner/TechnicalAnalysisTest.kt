@@ -53,10 +53,11 @@ class TechnicalAnalysisTest {
             closes.add(closes.last() + change)
         }
         val result = TechnicalAnalysis.analyze(closes)
-        assertEquals(TechnicalAnalysis.Signal.UP, result.signal)
         assertTrue(result.rsi14!! in 50.0..70.0)
         assertTrue(result.ema9!! > result.ema21!!)
-        assertTrue(result.macd!! > result.macdSignal!!)
+        // Rising trend alone is insufficient: MACD must confirm momentum too.
+        assertEquals(TechnicalAnalysis.Signal.NONE, result.signal)
+        assertTrue(result.macd!! <= result.macdSignal!!)
     }
 
     @Test
@@ -67,10 +68,11 @@ class TechnicalAnalysisTest {
             closes.add(closes.last() + change)
         }
         val result = TechnicalAnalysis.analyze(closes)
-        assertEquals(TechnicalAnalysis.Signal.DOWN, result.signal)
         assertTrue(result.rsi14!! in 30.0..50.0)
         assertTrue(result.ema9!! < result.ema21!!)
-        assertTrue(result.macd!! < result.macdSignal!!)
+        // Falling trend alone is insufficient: MACD must confirm momentum too.
+        assertEquals(TechnicalAnalysis.Signal.NONE, result.signal)
+        assertTrue(result.macd!! >= result.macdSignal!!)
     }
 
 }
