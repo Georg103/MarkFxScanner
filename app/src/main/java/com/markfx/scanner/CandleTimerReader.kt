@@ -55,7 +55,7 @@ object CandleTimerReader {
         }
 
         val crop = Bitmap.createBitmap(cropWidth, cropHeight, Bitmap.Config.ARGB_8888)
-        crop.setPixels(pixels, 0, cropWidth, 0, 0, 0, cropWidth, cropHeight)
+        crop.setPixels(pixels, 0, cropWidth, 0, 0, cropWidth, cropHeight)
         val scale = 3
         val enlarged = Bitmap.createScaledBitmap(crop, cropWidth * scale, cropHeight * scale, true)
         crop.recycle()
