@@ -50,6 +50,8 @@ class ScannerService : Service() {
     private var captureThread: HandlerThread? = null
     private var captureHandler: Handler? = null
     private var frameCount = 0
+    private val ohlcHistory = OhlcHistory(requiredStableFrames = 3)
+
     // Согласование нескольких последовательных кадров отсекает разовые цветовые всплески.
     private var previousFrameSignature: FrameSignature? = null
     private var stableFrameCount = 0
@@ -260,6 +262,7 @@ class ScannerService : Service() {
             bytes, image.width, image.height, plane.rowStride, plane.pixelStride,
             overlayRect, priceScaleLevels
         )
+        val stableOhlc = ohlcHistory.update(ohlc.candles)
         updateCapture("Захват активен • кадров: $frameCount")
         val trend = vision.recentTrend
         val currentSignature = FrameSignature(
@@ -336,7 +339,9 @@ class ScannerService : Service() {
             "Калибровка: ${if (PriceScaleReader.validatedLevels(priceScaleLevels).size >= 2) "порядок шкалы согласован, интерполяция возможна" else "шкала не подтверждена; цены свечей не рассчитываются"}\\n" +
             "Это подписи шкалы, не подтверждённая текущая цена\\n" +
             "OHLC: ${ohlc.message}; отклонено: ${ohlc.rejected}\\n" +
-            "Последние OHLC: ${ohlc.candles.takeLast(3).joinToString(" | ") { "O ${"%.5f".format(it.open)} H ${"%.5f".format(it.high)} L ${"%.5f".format(it.low)} C ${"%.5f".format(it.close)}" }}\\n" +
+            "Кандидатов, совпавших в 3 кадрах: ${stableOhlc.size}\\n" +
+            "Последние стабильные кандидаты: ${stableOhlc.takeLast(3).joinToString(" | ") { "O ${"%.5f".format(it.candle.open)} H ${"%.5f".format(it.candle.high)} L ${"%.5f".format(it.candle.low)} C ${"%.5f".format(it.candle.close)} (${it.stableFrames} кадра)" }}\\n" +
+            "ВНИМАНИЕ: стабильность кадров не подтверждает закрытие свечи; индикаторы пока не подключены\\n" +
             "BUY / SELL автоматически не выдаются"
         updateDetails(lastDetailsText)
 
