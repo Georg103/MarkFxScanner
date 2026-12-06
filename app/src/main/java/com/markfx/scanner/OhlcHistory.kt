@@ -25,6 +25,12 @@ class OhlcHistory(
 
     private val tracked = linkedMapOf<Int, Tracked>()
 
+    init {
+        require(requiredStableFrames >= 1) { "requiredStableFrames must be positive" }
+        require(maxEntries >= 1) { "maxEntries must be positive" }
+        require(maxXDrift >= 0) { "maxXDrift cannot be negative" }
+    }
+
     @Synchronized
     fun update(candidates: List<OHLCRecognizer.Candle>): List<StableCandidate> {
         val previous = tracked.values.toList()
@@ -32,6 +38,9 @@ class OhlcHistory(
         val next = linkedMapOf<Int, Tracked>()
 
         for (candle in candidates.sortedBy { it.x }) {
+            // Несколько сегментов одного кадра могут описать один и тот же объект.
+            // Не позволяем повторному X перезаписать уже учтённого кандидата.
+            if (candle.x in next) continue
             val match = previous.indices
                 .asSequence()
                 .filter { it !in usedPrevious }
