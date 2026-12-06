@@ -61,6 +61,11 @@ class ScannerService : Service() {
     @Volatile private var lastDetailsText = "Детали появятся после анализа кадра"
     @Volatile private var lastRenderedDetails = ""
     @Volatile private var priceOcrRunning = false
+    @Volatile private var candleTimerText = "таймер ещё не распознан"
+    @Volatile private var candleTimerRunning = false
+    @Volatile private var lastTimerSeconds = -1
+    @Volatile private var timerStableReads = 0
+    @Volatile private var candleBoundaryCount = 0
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         createNotificationChannel()
@@ -333,6 +338,8 @@ class ScannerService : Service() {
             "Распознавание тел и теней экспериментальное; OHLC не подтверждены\\n" +
             "RSI / EMA / MACD: не рассчитываются без настоящих цен закрытия\\n" +
             "Свечи и OHLC ещё не подтверждены распознаванием\\n" +
+            "Таймер свечи S10: $candleTimerText\\n" +
+            "Переходов таймера к новой свече замечено: $candleBoundaryCount\\n" +
             "Ценовая шкала OCR: ${priceScaleText}\\n" +
             "Координаты отметок X/Y: ${priceScaleLevels.joinToString { "${it.x.toInt()}/${it.y.toInt()}" }}\\n" +
             "Отметок OCR: ${priceScaleLevels.size}; проверенных по порядку цены/Y: ${PriceScaleReader.validatedLevels(priceScaleLevels).size}\\n" +
@@ -344,6 +351,26 @@ class ScannerService : Service() {
             "ВНИМАНИЕ: стабильность кадров не подтверждает закрытие свечи; индикаторы пока не подключены\\n" +
             "BUY / SELL автоматически не выдаются"
         updateDetails(lastDetailsText)
+
+        // OCR таймера рядом с текущей свечой.
+        if (frameCount % 18 == 0 && !candleTimerRunning) {
+            candleTimerRunning = true
+            CandleTimerReader.read(bytes, image.width, image.height, plane.rowStride, plane.pixelStride) { reading ->
+                candleTimerRunning = false
+                if (reading == null) {
+                    timerStableReads = 0
+                    candleTimerText = "не распознан (ожидаем S10 и mm:ss)"
+                } else {
+                    val previous = lastTimerSeconds
+                    if (previous >= 0 && reading.seconds > previous && previous <= 1 && reading.seconds >= 8 && timerStableReads >= 2) {
+                        candleBoundaryCount++
+                    }
+                    timerStableReads = if (previous == reading.seconds || previous == reading.seconds + 1 || previous == reading.seconds - 1) timerStableReads + 1 else 1
+                    lastTimerSeconds = reading.seconds
+                    candleTimerText = "${reading.label} • стабильных чтений: $timerStableReads"
+                }
+            }
+        }
 
         // OCR выполняется периодически, а не на каждом кадре, чтобы не перегружать устройство.
         if (frameCount % 90 == 0 && !priceOcrRunning) {
