@@ -108,8 +108,12 @@ object OHLCRecognizer {
                 val r = bytes[i].toInt() and 255
                 val g = bytes[i + 1].toInt() and 255
                 val b = bytes[i + 2].toInt() and 255
-                return (g >= 100 && g - r >= 35 && g - b >= 20) ||
-                    (r >= 115 && r - g >= 38 && r - b >= 25)
+                // Тень должна иметь тот же цвет, что и тело этой свечи.
+                return if (body.direction > 0) {
+                    g >= 100 && g - r >= 35 && g - b >= 20
+                } else {
+                    r >= 115 && r - g >= 38 && r - b >= 25
+                }
             }
             fun wickEnd(from: Int, step: Int): Int? {
                 var y = from
