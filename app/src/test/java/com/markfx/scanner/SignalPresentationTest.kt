@@ -1,0 +1,54 @@
+package com.markfx.scanner
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SignalPresentationTest {
+    private fun report(actionable: Boolean, headline: String) =
+        SignalExplanation.Report(headline, listOf("EMA подтверждает"), emptyList(), actionable)
+
+    @Test
+    fun unvalidatedPixelHistoryAlwaysShowsNoSignal() {
+        val state = SignalPresentation.create(
+            report(true, "BUY: test"), false, 4L, 120, 120
+        )
+        assertEquals(SignalPresentation.Direction.NONE, state.direction)
+        assertEquals("НЕТ СИГНАЛА", state.headline)
+        assertTrue(state.explanation.contains("подтверждённой истории"))
+    }
+
+    @Test
+    fun validatedFreshBuyCanBePresented() {
+        val state = SignalPresentation.create(
+            report(true, "BUY: test"), true, 4L, 120, 125
+        )
+        assertEquals(SignalPresentation.Direction.BUY, state.direction)
+        assertTrue(state.headline.startsWith("BUY:"))
+    }
+
+    @Test
+    fun staleDataIsSuppressed() {
+        val state = SignalPresentation.create(
+            report(true, "SELL: test"), true, 4L, 10, 200
+        )
+        assertEquals(SignalPresentation.Direction.NONE, state.direction)
+        assertTrue(state.explanation.contains("устарели"))
+    }
+
+    @Test
+    fun repeatedDirectionInSameBoundaryIsNotNew() {
+        val first = SignalPresentation.create(report(true, "BUY: first"), true, 8L, 30, 30)
+        val repeated = SignalPresentation.create(report(true, "BUY: repeated"), true, 8L, 31, 31)
+        val nextCandle = SignalPresentation.create(report(true, "BUY: next"), true, 9L, 32, 32)
+        assertFalse(SignalPresentation.isNewActionable(first, repeated))
+        assertTrue(SignalPresentation.isNewActionable(first, nextCandle))
+    }
+
+    @Test
+    fun noSignalIsNeverActionableEvent() {
+        val state = SignalPresentation.create(report(false, "НЕТ СИГНАЛА"), true, 1L, 5, 5)
+        assertFalse(SignalPresentation.isNewActionable(null, state))
+    }
+}
