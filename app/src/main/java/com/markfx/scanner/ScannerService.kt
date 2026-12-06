@@ -370,6 +370,9 @@ class ScannerService : Service() {
             val timerReadFrame = frameCount
             val closeAtTimerRead = latestStableSnapshot
             CandleTimerReader.read(bytes, image.width, image.height, plane.rowStride, plane.pixelStride) { reading ->
+                // ML Kit may invoke its callback on a worker thread. Apply all timer
+                // state changes on the capture thread so they cannot race analyzeFrame().
+                captureHandler?.post {
                 candleTimerRunning = false
                 if (reading == null) {
                     candleBoundaryTracker.observe(null)
@@ -392,6 +395,7 @@ class ScannerService : Service() {
                         stableFrameCount = 0
                     }
                     candleTimerText = "${reading.label} • стабильных чтений: ${observation.stableReads}"
+                }
                 }
             }
         }
