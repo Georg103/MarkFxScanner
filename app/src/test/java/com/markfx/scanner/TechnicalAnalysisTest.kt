@@ -44,4 +44,33 @@ class TechnicalAnalysisTest {
         assertNull(result.rsi14)
         assertTrue(result.explanation.contains("Недостаточно данных"))
     }
+
+    @Test
+    fun steadyUpwardDriftWithPullbacksProducesUpSignal() {
+        val closes = mutableListOf(1.10000)
+        repeat(80) { index ->
+            val change = if (index % 2 == 0) 0.00020 else -0.00010
+            closes.add(closes.last() + change)
+        }
+        val result = TechnicalAnalysis.analyze(closes)
+        assertEquals(TechnicalAnalysis.Signal.UP, result.signal)
+        assertTrue(result.rsi14!! in 50.0..70.0)
+        assertTrue(result.ema9!! > result.ema21!!)
+        assertTrue(result.macd!! > result.macdSignal!!)
+    }
+
+    @Test
+    fun steadyDownwardDriftWithRecoveriesProducesDownSignal() {
+        val closes = mutableListOf(1.10000)
+        repeat(80) { index ->
+            val change = if (index % 2 == 0) -0.00020 else 0.00010
+            closes.add(closes.last() + change)
+        }
+        val result = TechnicalAnalysis.analyze(closes)
+        assertEquals(TechnicalAnalysis.Signal.DOWN, result.signal)
+        assertTrue(result.rsi14!! in 30.0..50.0)
+        assertTrue(result.ema9!! < result.ema21!!)
+        assertTrue(result.macd!! < result.macdSignal!!)
+    }
+
 }
