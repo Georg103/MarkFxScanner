@@ -116,7 +116,7 @@ class ScannerService : Service() {
         root.addView(captureText)
         statusText = TextView(this).apply {
             text = "НЕТ ДАННЫХ\nОжидание первого кадра"
-            textSize = 14f
+            textSize = 12f
             setTextColor(Color.WHITE)
             setPadding(10, 10, 10, 10)
             setBackgroundColor(Color.rgb(22, 43, 53))
@@ -180,9 +180,9 @@ class ScannerService : Service() {
             y = 100
             // Keep the draggable panel compact so its moving exclusion mask does not
             // hide most of the chart from the fixed screen-space analysis region.
-            width = (160f * resources.displayMetrics.density).toInt()
-                .coerceAtMost((resources.displayMetrics.widthPixels * 0.42f).toInt())
-                .coerceAtLeast(160)
+            width = (120f * resources.displayMetrics.density).toInt()
+                .coerceAtMost((resources.displayMetrics.widthPixels * 0.36f).toInt())
+                .coerceAtLeast(120)
         }
         panel = root
         var downRawX = 0f
