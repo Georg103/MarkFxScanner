@@ -131,7 +131,9 @@ object OHLCRecognizer {
             val low = PriceScaleReader.priceAtY(lowY.toFloat(), levels)
             val close = PriceScaleReader.priceAtY(closeY.toFloat(), levels)
             if (open == null || high == null || low == null || close == null ||
-                high < maxOf(open, close) || low > minOf(open, close) || high <= low
+                high < maxOf(open, close) || low > minOf(open, close) || high <= low ||
+                (body.direction > 0 && close <= open) ||
+                (body.direction < 0 && close >= open)
             ) {
                 rejected++
                 null
