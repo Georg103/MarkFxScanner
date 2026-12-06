@@ -1,0 +1,40 @@
+package com.markfx.scanner
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class CandleBoundaryTrackerTest {
+    @Test fun detectsRolloverOnlyAfterStableCountdownNearZero() {
+        val tracker = CandleBoundaryTracker()
+        assertFalse(tracker.observe(2).boundaryDetected)
+        assertFalse(tracker.observe(1).boundaryDetected)
+        assertFalse(tracker.observe(0).boundaryDetected)
+        val rollover = tracker.observe(10)
+        assertTrue(rollover.boundaryDetected)
+        assertEquals(1, rollover.stableReads)
+    }
+
+    @Test fun ordinaryCountdownDoesNotLookLikeNewCandle() {
+        val tracker = CandleBoundaryTracker()
+        listOf(10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0).forEach { assertFalse(tracker.observe(it).boundaryDetected) }
+    }
+
+    @Test fun missingOrUnstableOcrBreaksStabilityRequirement() {
+        val tracker = CandleBoundaryTracker()
+        tracker.observe(1); tracker.observe(1)
+        assertEquals(0, tracker.observe(null).stableReads)
+        assertFalse(tracker.observe(10).boundaryDetected)
+        tracker.observe(1); tracker.observe(1)
+        assertFalse(tracker.observe(5).boundaryDetected)
+        assertFalse(tracker.observe(10).boundaryDetected)
+    }
+
+    @Test fun resetStartsFreshObservationSequence() {
+        val tracker = CandleBoundaryTracker()
+        tracker.observe(1); tracker.observe(1); tracker.reset()
+        assertEquals(1, tracker.observe(10).stableReads)
+        assertFalse(tracker.observe(9).boundaryDetected)
+    }
+}
