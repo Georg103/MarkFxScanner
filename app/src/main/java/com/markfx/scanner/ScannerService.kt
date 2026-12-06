@@ -28,6 +28,11 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import org.json.JSONArray
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class ScannerService : Service() {
     companion object {
@@ -67,6 +72,8 @@ class ScannerService : Service() {
     @Volatile private var candleTimerText = "таймер ещё не распознан"
     @Volatile private var candleTimerRunning = false
     private val candleBoundaryTracker = CandleBoundaryTracker()
+    private val journalPreferences by lazy { getSharedPreferences("signal_journal", MODE_PRIVATE) }
+    private val signalJournal = mutableListOf<SignalJournal.Entry>()
     @Volatile private var candleBoundaryCount = 0
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -81,6 +88,7 @@ class ScannerService : Service() {
         }
         val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         projection = manager.getMediaProjection(resultCode, data)
+        loadSignalJournal()
         showOverlay()
         startCapture()
         return START_NOT_STICKY
@@ -152,6 +160,14 @@ class ScannerService : Service() {
             }
         })
         root.addView(explanationText)
+        root.addView(Button(this).apply {
+            text = "СТАТИСТИКА И ЖУРНАЛ"
+            textSize = 11f
+            setOnClickListener {
+                explanationText.text = buildJournalSummary()
+                explanationText.visibility = View.VISIBLE
+            }
+        })
         val detailsContent = TextView(this).apply {
             text = "Детали появятся после анализа кадра"
             textSize = 12f
@@ -394,6 +410,7 @@ class ScannerService : Service() {
                         // A confirmed S10 rollover starts a new candle cycle.
                         // Discard cross-frame matches from the previous cycle.
                         candleBoundaryCount++
+                        recordJournalEntry(SignalJournal.Entry(candleBoundaryCount.toLong(), System.currentTimeMillis(), SignalJournal.Direction.NONE, "Нет подтверждённых закрытых свечей; BUY/SELL заблокированы"))
                         // Фиксируем максимум одно значение на подтверждённый переход таймера.
                         // Это диагностическая история пиксельных кандидатов, не источник сигналов.
                         closeAtTimerRead.close?.let { candleCloseHistory.record(candleBoundaryCount.toLong(), it) }
@@ -429,6 +446,51 @@ class ScannerService : Service() {
                 }
             }
         }
+    }
+
+    private fun loadSignalJournal() {
+        signalJournal.clear()
+        val raw = journalPreferences.getString("entries", "[]") ?: "[]"
+        runCatching {
+            val array = JSONArray(raw)
+            for (i in 0 until array.length()) {
+                val item = array.getJSONObject(i)
+                val direction = runCatching {
+                    SignalJournal.Direction.valueOf(item.optString("direction", "NONE"))
+                }.getOrDefault(SignalJournal.Direction.NONE)
+                signalJournal.add(SignalJournal.Entry(item.optLong("boundaryId"), item.optLong("timestampMillis"), direction, item.optString("reason", "")))
+            }
+        }
+        signalJournal.sortBy { it.timestampMillis }
+    }
+
+    private fun recordJournalEntry(entry: SignalJournal.Entry) {
+        val updated = SignalJournal.append(signalJournal, entry)
+        signalJournal.clear()
+        signalJournal.addAll(updated)
+        val array = JSONArray()
+        signalJournal.forEach { item ->
+            array.put(JSONObject().apply {
+                put("boundaryId", item.boundaryId)
+                put("timestampMillis", item.timestampMillis)
+                put("direction", item.direction.name)
+                put("reason", item.reason)
+            })
+        }
+        journalPreferences.edit().putString("entries", array.toString()).apply()
+    }
+
+    private fun buildJournalSummary(): String {
+        val summary = SignalJournal.summarize(signalJournal)
+        val formatter = SimpleDateFormat("dd.MM HH:mm:ss", Locale.getDefault())
+        val recent = signalJournal.takeLast(8).asReversed().joinToString("\n") { entry ->
+            "${formatter.format(Date(entry.timestampMillis))} • ${entry.direction.name} • ${entry.reason}"
+        }
+        return "ЖУРНАЛ СИГНАЛОВ\n" +
+            "Всего записей: ${summary.total}\n" +
+            "BUY: ${summary.buys} • SELL: ${summary.sells} • НЕТ СИГНАЛА: ${summary.noSignals}\n" +
+            "Это журнал состояний сканера, не статистика прибыльности.\n" +
+            (if (recent.isBlank()) "Пока нет записей." else "Последние события:\n$recent")
     }
 
     private fun updateStatus(message: String) {
