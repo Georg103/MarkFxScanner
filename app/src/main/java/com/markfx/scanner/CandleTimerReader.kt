@@ -75,7 +75,14 @@ object CandleTimerReader {
                         val box = line.boundingBox ?: return@mapNotNull null
                         val match = timeRegex.find(line.text) ?: return@mapNotNull null
                         val verticalDistance = abs(box.centerY() - markerBox.centerY())
-                        if (verticalDistance > 210) return@mapNotNull null
+                        val horizontalDistance = when {
+                            box.right < markerBox.left -> markerBox.left - box.right
+                            markerBox.right < box.left -> box.left - markerBox.right
+                            else -> 0
+                        }
+                        // The timer must be close to the S10 marker in both axes.
+                        // A timer elsewhere on the chart must not arm a candle rollover.
+                        if (verticalDistance > 210 || horizontalDistance > 240) return@mapNotNull null
                         val minutes = match.groupValues[1].toIntOrNull() ?: return@mapNotNull null
                         val seconds = match.groupValues[2].toIntOrNull() ?: return@mapNotNull null
                         if (minutes != 0 || seconds !in 0..10) return@mapNotNull null
