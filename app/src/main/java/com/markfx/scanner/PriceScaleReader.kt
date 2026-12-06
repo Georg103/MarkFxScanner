@@ -30,10 +30,14 @@ object PriceScaleReader {
             onResult(emptyList(), "неполный кадр для OCR")
             return
         }
-        val left = (width * 0.88f).toInt().coerceIn(0, width - 1)
+        // На используемом портретном интерфейсе график занимает центральную
+        // часть экрана, а ценовые подписи находятся у его правого края (~70–82%).
+        // Старый crop 88–100% попадал в панель сделки и не видел шкалу графика.
+        val left = (width * 0.70f).toInt().coerceIn(0, width - 1)
+        val right = (width * 0.82f).toInt().coerceIn(left + 1, width)
         val top = (height * 0.18f).toInt().coerceIn(0, height - 1)
         val bottom = (height * 0.74f).toInt().coerceIn(top + 1, height)
-        val cropWidth = width - left
+        val cropWidth = right - left
         val cropHeight = bottom - top
         if (cropWidth < 8 || cropHeight < 8) {
             onResult(emptyList(), "область ценовой шкалы слишком мала")
