@@ -32,9 +32,9 @@ object PriceScaleReader {
         }
         // Ценовые подписи расположены у правого края самого графика,
         // непосредственно слева от вертикальной шкалы настроения/сделки.
-        // Для текущего портретного макета это примерно X=62–69% кадра.
-        val left = (width * 0.62f).toInt().coerceIn(0, width - 1)
-        val right = (width * 0.69f).toInt().coerceIn(left + 1, width)
+        // Для текущего портретного макета это примерно X=69–76% кадра на портретном макете Pocket Option.
+        val left = (width * 0.69f).toInt().coerceIn(0, width - 1)
+        val right = (width * 0.76f).toInt().coerceIn(left + 1, width)
         val top = (height * 0.18f).toInt().coerceIn(0, height - 1)
         val bottom = (height * 0.74f).toInt().coerceIn(top + 1, height)
         val cropWidth = right - left
