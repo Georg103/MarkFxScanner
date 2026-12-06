@@ -1,7 +1,7 @@
 package com.markfx.scanner
 
 /**
- * Detects a timer rollover only after observing the countdown reach zero.
+ * Detects rollover from sparse OCR samples: final seconds (0..2) to opening seconds (8..10).
  * This is still a UI-timer heuristic, not proof of a market candle close.
  */
 class CandleBoundaryTracker {
@@ -9,7 +9,7 @@ class CandleBoundaryTracker {
 
     private var previousSeconds: Int? = null
     private var stableReads = 0
-    private var reachedZero = false
+    private var reachedFinalSeconds = false
 
     @Synchronized
     fun observe(seconds: Int?): Observation {
@@ -22,14 +22,14 @@ class CandleBoundaryTracker {
         val validCountdownStep = previous == null ||
             seconds == previous ||
             seconds == previous - 1
-        val boundary = previous == 0 && seconds >= 8 &&
-            reachedZero && stableReads >= 2
+        val boundary = previous != null && previous <= 2 && seconds >= 8 &&
+            reachedFinalSeconds && stableReads >= 2
 
         if (boundary) {
             // Start a fresh cycle; never let stability from the old cycle leak forward.
             previousSeconds = seconds
             stableReads = 1
-            reachedZero = false
+            reachedFinalSeconds = false
             return Observation(true, stableReads)
         }
 
@@ -37,12 +37,12 @@ class CandleBoundaryTracker {
             // An upward jump that did not follow an observed zero is an OCR glitch,
             // not evidence that a new candle has started.
             stableReads = 1
-            reachedZero = false
+            reachedFinalSeconds = false
         } else {
             stableReads = if (previous == null) 1 else stableReads + 1
         }
 
-        if (seconds == 0) reachedZero = true
+        if (seconds <= 2) reachedFinalSeconds = true
         previousSeconds = seconds
         return Observation(false, stableReads)
     }
@@ -55,7 +55,7 @@ class CandleBoundaryTracker {
 
     private fun resetSequence() {
         stableReads = 0
-        reachedZero = false
+        reachedFinalSeconds = false
         previousSeconds = null
     }
 }
