@@ -55,9 +55,27 @@ class ClosedCandleHistory(
     @Synchronized
     fun snapshot(): List<Entry> = entries.toList()
 
+    /** Восстанавливает только ранее сохранённые записи, повторно проверяя OHLC. */
+    @Synchronized
+    fun restore(saved: List<Entry>) {
+        entries.clear()
+        lastBoundaryId = -1L
+        saved.sortedBy { it.boundaryId }.takeLast(capacity).forEach { entry ->
+            record(
+                boundaryId = entry.boundaryId,
+                candidate = entry.candle,
+                stableFrames = entry.stableFrames,
+                priceScaleValidated = true
+            )
+        }
+    }
+
     @Synchronized
     fun closes(): List<Double> = entries.map { it.candle.close }
 
     @Synchronized
     fun size(): Int = entries.size
+
+    @Synchronized
+    fun lastBoundaryId(): Long = lastBoundaryId
 }
