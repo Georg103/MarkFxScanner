@@ -778,22 +778,43 @@ class ScannerService : Service() {
         val lines = listOf(report.headline) +
             report.supportingFactors.map { "• $it" } +
             report.opposingFactors.map { "• $it" }
-        val indicators = TechnicalAnalysis.analyze(closedCandleHistory.closes())
-        val indicatorLine = if (indicators.rsi14 == null || indicators.ema9 == null || indicators.ema21 == null || indicators.macd == null || indicators.macdSignal == null) {
-            "Индикаторы: недостаточно данных"
+        val closes = closedCandleHistory.closes()
+        val indicators = TechnicalAnalysis.analyze(closes)
+        val indicatorLines = if (indicators.rsi14 == null || indicators.ema9 == null ||
+            indicators.ema21 == null || indicators.macd == null || indicators.macdSignal == null
+        ) {
+            listOf("Индикаторы: недостаточно данных (${closes.size}/35 закрытий)")
         } else {
-            "RSI ${"%.1f".format(indicators.rsi14)} (BUY 50–70 / SELL 30–50)\n" +
-                "EMA 9 ${if (indicators.ema9 > indicators.ema21) "выше" else "ниже/равна"} EMA 21\n" +
-                "MACD ${if (indicators.macd > indicators.macdSignal) "выше" else "ниже/равен"} сигнальной линии"
+            val emaUp = indicators.ema9 > indicators.ema21
+            val macdUp = indicators.macd > indicators.macdSignal
+            val rsiUp = indicators.rsi14 > 52.0 && indicators.rsi14 <= 70.0
+            val rsiDown = indicators.rsi14 >= 30.0 && indicators.rsi14 < 48.0
+            val buyVotes = listOf(emaUp, macdUp, rsiUp).count { it }
+            val sellVotes = listOf(!emaUp, !macdUp, rsiDown).count { it }
+            listOf(
+                "ДИАГНОСТИКА ГОЛОСОВ (по закрытым свечам)",
+                "EMA 9/21: ${if (emaUp) "BUY ✓" else "SELL ✓"}",
+                "MACD: ${if (macdUp) "BUY ✓" else "SELL ✓"}",
+                "RSI ${"%.1f".format(indicators.rsi14)}: ${when { rsiUp -> "BUY ✓"; rsiDown -> "SELL ✓"; else -> "нейтрально — голоса нет" }}",
+                "ИТОГО: BUY $buyVotes/3 • SELL $sellVotes/3",
+                "EMA 9: ${"%.6f".format(indicators.ema9)} • EMA 21: ${"%.6f".format(indicators.ema21)}",
+                "MACD: ${"%.6f".format(indicators.macd)} • сигнал: ${"%.6f".format(indicators.macdSignal)}",
+                "Закрытых свечей: ${closes.size}"
+            )
         }
-        val text = (lines + listOf("График: $activeChartProfile", indicatorLine)).joinToString("\n")
+        val lastClose = closedCandleHistory.snapshot().lastOrNull()
+        val closeInfo = if (lastClose == null) {
+            "Последнее принятое закрытие: отсутствует"
+        } else {
+            "Последнее принятое закрытие: №${lastClose.boundaryId} • close ${"%.6f".format(lastClose.candle.close)} • стабильных кадров: ${lastClose.stableFrames}"
+        }
+        val text = (lines + listOf("График: $activeChartProfile") + indicatorLines + closeInfo).joinToString("\n")
         explanationTextView?.post {
             if (explanationTextView?.text?.toString() != text) {
                 explanationTextView?.text = text
             }
         }
     }
-
     private fun lastSignalSummary(): String {
         val last = signalJournal.lastOrNull {
             it.direction == SignalJournal.Direction.BUY ||
