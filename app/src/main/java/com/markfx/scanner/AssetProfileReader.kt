@@ -96,4 +96,5 @@ object AssetProfileReader {
         if (base !in knownCodes || quote !in knownCodes || base == quote) return null
         val otc = match.groupValues[3].isNotEmpty()
         return "$base/$quote" + if (otc) " OTC" else ""
-    }}
+    }
+}
