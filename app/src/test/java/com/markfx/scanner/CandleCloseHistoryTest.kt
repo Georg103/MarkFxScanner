@@ -33,4 +33,30 @@ class CandleCloseHistoryTest {
         assertEquals(1.00006, history.snapshot().first(), 0.0000001)
         assertEquals(1.00040, history.snapshot().last(), 0.0000001)
     }
+
+    @Test
+    fun restoresTheDisplayBufferFromValidatedHistory() {
+        val entries = (1L..42L).map { boundary ->
+            ClosedCandleHistory.Entry(
+                boundaryId = boundary,
+                candle = OHLCRecognizer.Candle(
+                    x = boundary.toInt(),
+                    open = 1.0,
+                    high = 1.01,
+                    low = 0.99,
+                    close = 1.0 + boundary / 100000.0,
+                    direction = "бычья"
+                ),
+                stableFrames = 3
+            )
+        }
+        val buffer = CandleCloseHistory(capacity = 200)
+
+        buffer.restore(entries)
+
+        assertEquals(42, buffer.size())
+        assertEquals(entries.last().candle.close, buffer.snapshot().last(), 0.0000001)
+        assertFalse(buffer.record(42L, 1.5))
+        assertTrue(buffer.record(43L, 1.5))
+    }
 }
