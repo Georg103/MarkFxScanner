@@ -1,7 +1,7 @@
 package com.markfx.scanner
 
 /**
- * Detects rollover from sparse OCR samples: final seconds (0..2) to opening seconds (8..10).
+ * Detects rollover from sparse OCR samples: near-final seconds (0..3) to opening seconds (8..10).
  * This is still a UI-timer heuristic, not proof of a market candle close.
  */
 class CandleBoundaryTracker {
@@ -33,7 +33,7 @@ class CandleBoundaryTracker {
             seconds == previous ||
             (seconds < previous && previous - seconds <= 3)
         val boundary = previous != null && previous <= 3 && seconds >= periodSeconds - 2 &&
-            stableReads >= 2 && (reachedFinalSeconds || previous <= 3)
+            stableReads >= 2
 
         if (boundary) {
             // Start a fresh cycle; never let stability from the old cycle leak forward.
