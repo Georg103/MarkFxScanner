@@ -55,9 +55,10 @@ class TechnicalAnalysisTest {
         val result = TechnicalAnalysis.analyze(closes)
         assertTrue(result.rsi14!! in 50.0..70.0)
         assertTrue(result.ema9!! > result.ema21!!)
-        // Rising trend alone is insufficient: MACD must confirm momentum too.
-        assertEquals(TechnicalAnalysis.Signal.NONE, result.signal)
+        // Two agreeing factors (EMA + RSI) are enough for a regular signal.
+        assertEquals(TechnicalAnalysis.Signal.UP, result.signal)
         assertTrue(result.macd!! <= result.macdSignal!!)
+        assertTrue(result.explanation.contains("2 из 3"))
     }
 
     @Test
@@ -70,9 +71,10 @@ class TechnicalAnalysisTest {
         val result = TechnicalAnalysis.analyze(closes)
         assertTrue(result.rsi14!! in 30.0..50.0)
         assertTrue(result.ema9!! < result.ema21!!)
-        // Falling trend alone is insufficient: MACD must confirm momentum too.
-        assertEquals(TechnicalAnalysis.Signal.NONE, result.signal)
+        // Two agreeing factors (EMA + RSI) are enough for a regular signal.
+        assertEquals(TechnicalAnalysis.Signal.DOWN, result.signal)
         assertTrue(result.macd!! >= result.macdSignal!!)
+        assertTrue(result.explanation.contains("2 из 3"))
     }
 
 }
