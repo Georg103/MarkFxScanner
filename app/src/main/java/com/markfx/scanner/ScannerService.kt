@@ -393,6 +393,7 @@ class ScannerService : Service() {
             headline + "\\n" +
             "Визуальных кандидатов: ${vision.greenBars + vision.redBars}  |  Зелёных: ${vision.greenBars}  Красных: ${vision.redBars}\\n" +
             "Последняя группа: ${vision.lastDirection}\\n" +
+            "График: ${activeChartProfile}\\n" +
             "История закрытых свечей: ${validatedCloses.size}/35 • сигнал формируется только после проверки данных\\n" +
             "Последний сигнал: ${lastSignalSummary()}"
         )
