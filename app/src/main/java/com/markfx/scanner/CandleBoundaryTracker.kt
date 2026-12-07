@@ -12,8 +12,8 @@ class CandleBoundaryTracker {
     private var reachedFinalSeconds = false
 
     @Synchronized
-    fun observe(seconds: Int?): Observation {
-        if (seconds == null || seconds !in 0..10) {
+    fun observe(seconds: Int?, periodSeconds: Int = 10): Observation {
+        if (seconds == null || periodSeconds <= 0 || seconds !in 0..periodSeconds) {
             resetSequence()
             return Observation(false, stableReads)
         }
@@ -21,8 +21,8 @@ class CandleBoundaryTracker {
         val previous = previousSeconds
         val validCountdownStep = previous == null ||
             seconds == previous ||
-            seconds == previous - 1
-        val boundary = previous != null && previous <= 2 && seconds >= 8 &&
+            (seconds < previous && previous - seconds <= 3)
+        val boundary = previous != null && previous <= 2 && seconds >= periodSeconds - 2 &&
             reachedFinalSeconds && stableReads >= 2
 
         if (boundary) {
