@@ -70,13 +70,17 @@ class ScannerService : Service() {
     private val ohlcHistory = OhlcHistory(requiredStableFrames = 3)
     private var candleCloseHistory = CandleCloseHistory(capacity = 200)
     private var closedCandleHistory = ClosedCandleHistory(capacity = 200, requiredStableFrames = 3)
+    private val candleLifecycleGuard = CandleLifecycleGuard(requiredStableFrames = 3)
+    @Volatile private var lastLifecycleDecision = "ожидаем проверку lifecycle"
     private data class StableCloseSnapshot(
         val candle: OHLCRecognizer.Candle?,
         val stableFrames: Int,
         val frame: Int,
-        val priceScaleValidated: Boolean
+        val priceScaleValidated: Boolean,
+        val scaleFrame: Int,
+        val timeframe: String
     )
-    @Volatile private var latestStableSnapshot = StableCloseSnapshot(null, 0, -1, false)
+    @Volatile private var latestStableSnapshot = StableCloseSnapshot(null, 0, -1, false, -1, "S10")
 
     // Согласование нескольких последовательных кадров отсекает разовые цветовые всплески.
     private var previousFrameSignature: FrameSignature? = null
@@ -389,11 +393,13 @@ class ScannerService : Service() {
                 newestStable.candle,
                 newestStable.stableFrames,
                 frameCount,
-                scaleValidated && scaleFresh
+                scaleValidated && scaleFresh,
+                priceScaleReadFrame,
+                activeChartTimeframe
             )
             previousStableSnapshot.candle != null &&
                 frameCount - previousStableSnapshot.frame in 0..18 -> previousStableSnapshot
-            else -> StableCloseSnapshot(null, 0, frameCount, false)
+            else -> StableCloseSnapshot(null, 0, frameCount, false, priceScaleReadFrame, activeChartTimeframe)
         }
         updateCapture("Захват активен • кадров: $frameCount")
         val trend = vision.recentTrend
@@ -547,6 +553,25 @@ class ScannerService : Service() {
                         candleBoundaryCount++
                         // Допускаем свечу к индикаторам только после стабильного распознавания,
                         // проверки OHLC, свежей ценовой шкалы и перехода таймера.
+                        val lifecycleDecision = candleLifecycleGuard.validate(
+                            boundaryId = candleBoundaryCount.toLong(),
+                            timerTimeframe = reading.timeframe,
+                            timerPeriodSeconds = reading.periodSeconds,
+                            candidate = CandleLifecycleGuard.Candidate(
+                                candle = closeAtTimerRead.candle,
+                                stableFrames = closeAtTimerRead.stableFrames,
+                                sourceFrame = closeAtTimerRead.frame,
+                                scaleFrame = closeAtTimerRead.scaleFrame,
+                                priceScaleValidated = closeAtTimerRead.priceScaleValidated,
+                                timeframe = closeAtTimerRead.timeframe
+                            ),
+                            currentFrame = timerReadFrame
+                        )
+                        lastLifecycleDecision = if (lifecycleDecision.accepted) {
+                            "SHADOW PASS: ${lifecycleDecision.reason}"
+                        } else {
+                            "SHADOW REJECT: ${lifecycleDecision.reason}"
+                        }
                         val acceptedClose = closedCandleHistory.record(
                             boundaryId = candleBoundaryCount.toLong(),
                             candidate = closeAtTimerRead.candle,
@@ -604,7 +629,7 @@ class ScannerService : Service() {
                         )
                         // Не стираем кандидат, распознанный уже после кадра OCR.
                         if (latestStableSnapshot.frame <= timerReadFrame) {
-                            latestStableSnapshot = StableCloseSnapshot(null, 0, timerReadFrame, false)
+                            latestStableSnapshot = StableCloseSnapshot(null, 0, timerReadFrame, false, priceScaleReadFrame, activeChartTimeframe)
                         }
                         ohlcHistory.reset()
                         previousFrameSignature = null
@@ -728,7 +753,9 @@ class ScannerService : Service() {
         lastCloseDecision = "ожидаем первое закрытие"
         ohlcHistory.reset()
         candleBoundaryTracker.reset()
-        latestStableSnapshot = StableCloseSnapshot(null, 0, -1, false)
+        candleLifecycleGuard.reset()
+        lastLifecycleDecision = "ожидаем проверку lifecycle для нового профиля"
+        latestStableSnapshot = StableCloseSnapshot(null, 0, -1, false, -1, activeChartTimeframe)
         previousFrameSignature = null
         stableFrameCount = 0
         priceScaleLevels = emptyList()
