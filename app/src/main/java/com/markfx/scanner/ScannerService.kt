@@ -378,12 +378,21 @@ class ScannerService : Service() {
         val newestStable = stableOhlc.maxByOrNull { it.candle.x }
         val scaleValidated = PriceScaleReader.validatedLevels(priceScaleLevels).size >= 2
         val scaleFresh = priceScaleReadFrame >= 0 && frameCount - priceScaleReadFrame in 0..60
-        latestStableSnapshot = StableCloseSnapshot(
-            newestStable?.candle,
-            newestStable?.stableFrames ?: 0,
-            frameCount,
-            scaleValidated && scaleFresh
-        )
+        // Не теряем последний стабильный кандидат из-за единичного кадра,
+        // на котором OCR не смог повторно выделить тело свечи. Сохраняем исходный
+        // номер кадра, чтобы ниже можно было честно проверить возраст кандидата.
+        val previousStableSnapshot = latestStableSnapshot
+        latestStableSnapshot = when {
+            newestStable != null -> StableCloseSnapshot(
+                newestStable.candle,
+                newestStable.stableFrames,
+                frameCount,
+                scaleValidated && scaleFresh
+            )
+            previousStableSnapshot.candle != null &&
+                frameCount - previousStableSnapshot.frame in 0..18 -> previousStableSnapshot
+            else -> StableCloseSnapshot(null, 0, frameCount, false)
+        }
         updateCapture("Захват активен • кадров: $frameCount")
         val trend = vision.recentTrend
         val currentSignature = FrameSignature(
