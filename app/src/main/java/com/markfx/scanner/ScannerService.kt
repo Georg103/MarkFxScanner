@@ -377,7 +377,7 @@ class ScannerService : Service() {
         // Он остаётся экспериментальным и не считается подтверждённым OHLC.
         val newestStable = stableOhlc.maxByOrNull { it.candle.x }
         val scaleValidated = PriceScaleReader.validatedLevels(priceScaleLevels).size >= 2
-        val scaleFresh = priceScaleReadFrame >= 0 && frameCount - priceScaleReadFrame in 0..180
+        val scaleFresh = priceScaleReadFrame >= 0 && frameCount - priceScaleReadFrame in 0..60
         latestStableSnapshot = StableCloseSnapshot(
             newestStable?.candle,
             newestStable?.stableFrames ?: 0,
@@ -476,7 +476,7 @@ class ScannerService : Service() {
             "Кандидаты тел: ${vision.bodyCandidates}\\n" +
             "Согласование кадров: ${stableFrameCount} подряд; нужно 3\\n" +
             "Размер кадра: ${image.width} × ${image.height}px; stride: ${plane.rowStride}/${plane.pixelStride}\\n" +
-            "Область анализа: X 25–62%, Y 18–74%; ценовая шкала и правая панель исключены\\n" +
+            "Область анализа: X 25–62%, Y 18–78%; ценовая шкала и правая панель исключены\\n" +
             "Исключение панели: ${overlayRect?.let { "${it.left},${it.top}–${it.right},${it.bottom}" } ?: "нет"}\\n" +
             "Возможные тени: ${vision.wickCandidates}\\n" +
             "Проверка теней: ${vision.wickSummary}\\n" +
@@ -494,6 +494,7 @@ class ScannerService : Service() {
             "Актив OCR: ${if (detectedAsset.isBlank()) "не распознан — профиль не меняем" else detectedAsset}\\n" +
             "Переходов таймера к новой свече замечено: $candleBoundaryCount\\n" +
             "Ценовая шкала OCR: ${priceScaleText}\\n" +
+            "Возраст шкалы: ${if (priceScaleReadFrame < 0) "ещё не читалась" else "${frameCount - priceScaleReadFrame} кадров"} (допуск 60)\\n" +
             "Координаты отметок X/Y: ${priceScaleLevels.joinToString { "${it.x.toInt()}/${it.y.toInt()}" }}\\n" +
             "Отметок OCR: ${priceScaleLevels.size}; проверенных по порядку цены/Y: ${PriceScaleReader.validatedLevels(priceScaleLevels).size}\\n" +
             "Калибровка: ${if (PriceScaleReader.validatedLevels(priceScaleLevels).size >= 2) "порядок шкалы согласован, интерполяция возможна" else "шкала не подтверждена; цены свечей не рассчитываются"}\\n" +
@@ -566,7 +567,13 @@ class ScannerService : Service() {
                                 System.currentTimeMillis(),
                                 if (acceptedClose) journalDirection else SignalJournal.Direction.NONE,
                                 if (acceptedClose) boundaryState.explanation else
-                                    "Закрытие пропущено: OHLC нестабилен, устарел или ценовая шкала не подтверждена"
+                                    "Закрытие пропущено: " + when {
+                                    closeAtTimerRead.candle == null -> "свеча не распознана на кадре таймера"
+                                    closeAtTimerRead.stableFrames < 3 -> "недостаточно стабильных кадров (${closeAtTimerRead.stableFrames}/3)"
+                                    !closeAtTimerRead.priceScaleValidated -> "ценовая шкала не подтверждена или устарела"
+                                    timerReadFrame - closeAtTimerRead.frame !in 0..18 -> "кандидат OHLC устарел"
+                                    else -> "OHLC не прошёл числовую проверку"
+                                }"
                             )
                         )
                         // Не стираем кандидат, распознанный уже после кадра OCR.
@@ -607,7 +614,7 @@ class ScannerService : Service() {
                 }
             }
         }
-        if (frameCount % 90 == 0 && !priceOcrRunning) {
+        if ((frameCount % 45 == 0 || priceScaleReadFrame < 0 || frameCount - priceScaleReadFrame > 45) && !priceOcrRunning) {
             priceOcrRunning = true
             val priceReadFrame = frameCount
             PriceScaleReader.read(bytes, image.width, image.height, plane.rowStride, plane.pixelStride) { levels, recognized ->
