@@ -95,6 +95,8 @@ class ScannerService : Service() {
     private val chartProfileSettings by lazy { getSharedPreferences("chart_profile_settings", MODE_PRIVATE) }
     private val signalJournal = mutableListOf<SignalJournal.Entry>()
     @Volatile private var candleBoundaryCount = 0
+    @Volatile private var rejectedCloseCount = 0
+    @Volatile private var lastCloseDecision = "ожидаем первое закрытие"
     @Volatile private var cachedClosedSignalReport: SignalExplanation.Report? = null
     @Volatile private var cachedClosedSignalState: SignalPresentation.State? = null
 
@@ -502,6 +504,9 @@ class ScannerService : Service() {
             "Таймер свечи: $candleTimerText\\n" +
             "Актив OCR: ${if (detectedAsset.isBlank()) "не распознан — профиль не меняем" else detectedAsset}\\n" +
             "Переходов таймера к новой свече замечено: $candleBoundaryCount\\n" +
+            "Принято закрытий в истории: ${closedCandleHistory.size()}\\n" +
+            "Отклонено закрытий с запуска: $rejectedCloseCount\\n" +
+            "Последнее решение: $lastCloseDecision\\n" +
             "Ценовая шкала OCR: ${priceScaleText}\\n" +
             "Возраст шкалы: ${if (priceScaleReadFrame < 0) "ещё не читалась" else "${frameCount - priceScaleReadFrame} кадров"} (допуск 60)\\n" +
             "Координаты отметок X/Y: ${priceScaleLevels.joinToString { "${it.x.toInt()}/${it.y.toInt()}" }}\\n" +
@@ -551,6 +556,16 @@ class ScannerService : Service() {
                         if (acceptedClose) {
                             closeAtTimerRead.candle?.close?.let {
                                 candleCloseHistory.record(candleBoundaryCount.toLong(), it)
+                            }
+                            lastCloseDecision = "принято: закрытие ${candleBoundaryCount}"
+                        } else {
+                            rejectedCloseCount++
+                            lastCloseDecision = when {
+                                closeAtTimerRead.candle == null -> "отклонено: свеча не распознана на кадре таймера"
+                                closeAtTimerRead.stableFrames < 3 -> "отклонено: стабильность ${closeAtTimerRead.stableFrames}/3"
+                                !closeAtTimerRead.priceScaleValidated -> "отклонено: ценовая шкала не подтверждена/устарела"
+                                timerReadFrame - closeAtTimerRead.frame !in 0..18 -> "отклонено: кандидат старше 18 кадров"
+                                else -> "отклонено: OHLC не прошёл числовую проверку"
                             }
                         }
                         val boundaryCloses = closedCandleHistory.closes()
