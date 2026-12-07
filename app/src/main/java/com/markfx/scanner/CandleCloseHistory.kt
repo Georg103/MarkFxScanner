@@ -1,9 +1,8 @@
 package com.markfx.scanner
 
 /**
- * Stores one candidate close per observed candle boundary.
- * This is a technical buffer only: it does not certify that a pixel-derived
- * candle is a real market candle and must not enable actionable signals.
+ * Display buffer rebuilt from the authoritative validated closed-candle history.
+ * It contains only closes already accepted by ClosedCandleHistory.
  */
 class CandleCloseHistory(private val capacity: Int = 200) {
     private val closes = ArrayDeque<Double>()
