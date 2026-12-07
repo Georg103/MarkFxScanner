@@ -88,12 +88,12 @@ object AssetProfileReader {
             .replace("І", "I")
             .replace(" ", "")
             .replace("_", "/")
-        val match = Regex("([A-Z]{3,5})[/\\-]?([A-Z]{3,5})(OTC)?")
-            .find(text) ?: return null
+        val slashMatch = Regex("([A-Z]{3,5})/([A-Z]{3,5}?)(OTC)?$").find(text)
+        val compactMatch = if (slashMatch == null) Regex("([A-Z]{3})([A-Z]{3})(OTC)?$").find(text) else null
+        val match = slashMatch ?: compactMatch ?: return null
         val base = match.groupValues[1]
         val quote = match.groupValues[2]
         if (base !in knownCodes || quote !in knownCodes || base == quote) return null
         val otc = match.groupValues[3].isNotEmpty()
         return "$base/$quote" + if (otc) " OTC" else ""
-    }
-}
+    }}
