@@ -46,4 +46,27 @@ class ClosedCandleHistoryTest {
         assertEquals(1.00206, history.closes().first(), 0.0000001)
         assertEquals(1.00240, history.closes().last(), 0.0000001)
     }
+
+    @Test
+    fun restoresValidatedHistoryAndContinuesWithNextBoundary() {
+        val original = ClosedCandleHistory()
+        for (boundary in 1L..36L) {
+            val candle = bullish().copy(
+                open = 1.0 + boundary / 100000.0,
+                high = 1.003 + boundary / 100000.0,
+                low = 0.999 + boundary / 100000.0,
+                close = 1.002 + boundary / 100000.0
+            )
+            assertTrue(original.record(boundary, candle, 3, true))
+        }
+
+        val restored = ClosedCandleHistory()
+        restored.restore(original.snapshot())
+
+        assertEquals(36, restored.size())
+        assertEquals(36L, restored.lastBoundaryId())
+        assertTrue(restored.record(37L, bullish(), 3, true))
+        assertEquals(37, restored.size())
+        assertFalse(restored.record(37L, bullish(), 3, true))
+    }
 }
