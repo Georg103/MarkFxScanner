@@ -12,7 +12,7 @@ import kotlin.math.abs
  * price line as the chart moves.
  */
 object CandleTimerReader {
-    data class Reading(val seconds: Int, val label: String)
+    data class Reading(val seconds: Int, val label: String, val timeframe: String = "S10")
 
     private val recognizer by lazy {
         TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
@@ -89,7 +89,7 @@ object CandleTimerReader {
                         Triple(verticalDistance, seconds, match.value)
                     }.minByOrNull { it.first }
                     if (nearby != null) {
-                        best = Reading(nearby.second, nearby.third)
+                        best = Reading(nearby.second, nearby.third, "S10")
                         break
                     }
                 }
