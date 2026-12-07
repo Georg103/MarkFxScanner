@@ -432,7 +432,7 @@ class ScannerService : Service() {
             "Разброс тел: ${vision.bodyHeightSpread}\\n" +
             "Статус подсказки: ${signalState.headline}\\n" +
             "Причина: ${signalState.explanation}\\n" +
-            "График: 10 сек / свеча\\n" +
+            "График: $activeChartTimeframe / свеча\\n" +
             "Фильтр: цвет + геометрия + непрерывность; тени оцениваются отдельно\\n" +
             "ВНИМАНИЕ: найденные объекты — кандидаты, не подтверждённые свечи\\n" +
             "Распознавание тел и теней экспериментальное; OHLC не подтверждены\\n" +
@@ -452,7 +452,7 @@ class ScannerService : Service() {
             "Последние подтверждённые цены закрытия: ${candleCloseHistory.snapshot().takeLast(5).joinToString(", ") { "%.5f".format(it) }}\\n" +
             "Последние стабильные кандидаты: ${stableOhlc.takeLast(3).joinToString(" | ") { "O ${"%.5f".format(it.candle.open)} H ${"%.5f".format(it.candle.high)} L ${"%.5f".format(it.candle.low)} C ${"%.5f".format(it.candle.close)} (${it.stableFrames} кадра)" }}\\n" +
             "Индикаторы рассчитаны по подтверждённым закрытиям; качество экранного распознавания всё равно требует проверки\\n" +
-            "BUY / SELL выдаются только при совпадении условий EMA, MACD и RSI"
+            "Сигнал: минимум 2 из 3 факторов EMA, MACD и RSI; 3 из 3 — сильный"
         updateDetails(lastDetailsText)
 
         // OCR таймера рядом с текущей свечой.
@@ -469,9 +469,9 @@ class ScannerService : Service() {
                 candleTimerRunning = false
                 if (reading == null) {
                     candleBoundaryTracker.observe(null)
-                    candleTimerText = "не распознан (ожидаем S10 и mm:ss)"
+                    candleTimerText = "не распознан (ожидаем метку S5/S10/M1/M5 и таймер)"
                 } else {
-                    val observation = candleBoundaryTracker.observe(reading.seconds)
+                    val observation = candleBoundaryTracker.observe(reading.seconds, reading.periodSeconds)
                     if (observation.boundaryDetected) {
                         // A confirmed S10 rollover starts a new candle cycle.
                         // Discard cross-frame matches from the previous cycle.
