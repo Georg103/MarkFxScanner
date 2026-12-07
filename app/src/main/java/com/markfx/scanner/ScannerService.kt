@@ -50,6 +50,7 @@ class ScannerService : Service() {
     private var detailText: TextView? = null
     private var explanationTextView: TextView? = null
     private var explanationScrollView: ScrollView? = null
+    private var journalScrollView: ScrollView? = null
     private var detailsScrollView: ScrollView? = null
     private var chartProfileButton: Button? = null
     @Volatile private var activeChartProfile = "По умолчанию — S10"
@@ -227,14 +228,33 @@ class ScannerService : Service() {
         root.addView(explanationScrollView, LinearLayout.LayoutParams(
             -1, (resources.displayMetrics.heightPixels * 0.16f).toInt().coerceIn(110, 210)
         ))
+        val journalText = TextView(this).apply {
+            text = "Журнал появится после регистрации сигналов"
+            textSize = 12f
+            setTextColor(Color.LTGRAY)
+            setPadding(10, 8, 10, 8)
+            setBackgroundColor(Color.rgb(18, 34, 43))
+        }
+        journalScrollView = ScrollView(this).apply {
+            isFillViewport = false
+            isVerticalScrollBarEnabled = true
+            visibility = View.GONE
+            setBackgroundColor(Color.rgb(18, 34, 43))
+            addView(journalText, ViewGroup.LayoutParams(-1, -2))
+        }
         root.addView(Button(this).apply {
             text = "СТАТИСТИКА И ЖУРНАЛ"
             textSize = 11f
             setOnClickListener {
-                explanationText.text = buildJournalSummary()
-                explanationScrollView?.visibility = View.VISIBLE
+                val showJournal = journalScrollView?.visibility != View.VISIBLE
+                if (showJournal) journalText.text = buildJournalSummary()
+                journalScrollView?.visibility = if (showJournal) View.VISIBLE else View.GONE
+                text = if (showJournal) "СКРЫТЬ ЖУРНАЛ" else "СТАТИСТИКА И ЖУРНАЛ"
             }
         })
+        root.addView(journalScrollView, LinearLayout.LayoutParams(
+            -1, (resources.displayMetrics.heightPixels * 0.16f).toInt().coerceIn(110, 210)
+        ))
         val detailsContent = TextView(this).apply {
             text = "Детали появятся после анализа кадра"
             textSize = 12f
