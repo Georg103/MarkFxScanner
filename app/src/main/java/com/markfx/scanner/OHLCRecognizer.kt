@@ -50,7 +50,7 @@ object OHLCRecognizer {
         val left = (width * 0.25f).toInt()
         val right = (width * 0.62f).toInt()
         val top = (height * 0.18f).toInt()
-        val bottom = (height * 0.74f).toInt()
+        val bottom = (height * 0.78f).toInt()
 
         fun directionAt(x: Int, y: Int): Int {
             if (x !in left until right || y !in top until bottom) return 0
