@@ -75,4 +75,12 @@ class CandleBoundaryTrackerTest {
         assertFalse(tracker.observe(10).boundaryDetected)
     }
 
+    @Test fun detectsMinuteChartRolloverUsingMinuteCountdown() {
+        val tracker = CandleBoundaryTracker()
+        assertFalse(tracker.observe(3, 60).boundaryDetected)
+        assertFalse(tracker.observe(2, 60).boundaryDetected)
+        assertFalse(tracker.observe(1, 60).boundaryDetected)
+        val rollover = tracker.observe(60, 60)
+        assertTrue(rollover.boundaryDetected)
+    }
 }
