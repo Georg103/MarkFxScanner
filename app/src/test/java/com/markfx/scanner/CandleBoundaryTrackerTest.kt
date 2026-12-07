@@ -21,14 +21,24 @@ class CandleBoundaryTrackerTest {
         listOf(10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0).forEach { assertFalse(tracker.observe(it).boundaryDetected) }
     }
 
-    @Test fun missingOrUnstableOcrBreaksStabilityRequirement() {
+    @Test fun oneMissedOcrSampleDoesNotLoseRollover() {
+        val tracker = CandleBoundaryTracker()
+        tracker.observe(2); tracker.observe(1); tracker.observe(null)
+        assertTrue(tracker.observe(10).boundaryDetected)
+    }
+
+    @Test fun repeatedMissedOcrSamplesResetCountdown() {
         val tracker = CandleBoundaryTracker()
         tracker.observe(1); tracker.observe(1)
+        tracker.observe(null)
         assertEquals(0, tracker.observe(null).stableReads)
         assertFalse(tracker.observe(10).boundaryDetected)
-        tracker.observe(1); tracker.observe(1)
-        assertFalse(tracker.observe(5).boundaryDetected)
-        assertFalse(tracker.observe(10).boundaryDetected)
+    }
+
+    @Test fun nearFinalCountdownCanRollOverWhenZeroWasNotCaptured() {
+        val tracker = CandleBoundaryTracker()
+        tracker.observe(5); tracker.observe(4); tracker.observe(3)
+        assertTrue(tracker.observe(10).boundaryDetected)
     }
 
     @Test fun resetStartsFreshObservationSequence() {
@@ -67,12 +77,12 @@ class CandleBoundaryTrackerTest {
         assertFalse(tracker.observe(9).boundaryDetected)
     }
 
-    @Test fun missingReadingDisarmsFinalSecondsConfirmation() {
+    @Test fun oneMissingReadingAfterZeroStillAllowsRollover() {
         val tracker = CandleBoundaryTracker()
         tracker.observe(1)
         tracker.observe(0)
-        assertFalse(tracker.observe(null).boundaryDetected)
-        assertFalse(tracker.observe(10).boundaryDetected)
+        tracker.observe(null)
+        assertTrue(tracker.observe(10).boundaryDetected)
     }
 
     @Test fun detectsMinuteChartRolloverUsingMinuteCountdown() {
