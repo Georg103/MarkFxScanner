@@ -409,7 +409,7 @@ class ScannerService : Service() {
             "ВНИМАНИЕ: найденные объекты — кандидаты, не подтверждённые свечи\\n" +
             "Распознавание тел и теней экспериментальное; OHLC не подтверждены\\n" +
             "RSI / EMA / MACD по закрытым свечам: $indicatorSummary\\n" +
-            "Свечи и OHLC ещё не подтверждены распознаванием\\n" +
+            "История OHLC: ${validatedCloses.size} подтверждённых записей; визуальные кандидаты отдельно не используются для сигналов\\n" +
             "Таймер свечи S10: $candleTimerText\\n" +
             "Переходов таймера к новой свече замечено: $candleBoundaryCount\\n" +
             "Ценовая шкала OCR: ${priceScaleText}\\n" +
@@ -419,8 +419,8 @@ class ScannerService : Service() {
             "Это подписи шкалы, не подтверждённая текущая цена\\n" +
             "OHLC: ${ohlc.message}; отклонено: ${ohlc.rejected}\\n" +
             "Кандидатов, совпавших в 3 кадрах: ${stableOhlc.size}\\n" +
-            "Кандидатных закрытий в буфере: ${candleCloseHistory.size()} / 200\\n" +
-            "Последние закрытия (экспериментальные): ${candleCloseHistory.snapshot().takeLast(5).joinToString(", ") { "%.5f".format(it) }}\\n" +
+            "Подтверждённых закрытий в буфере: ${candleCloseHistory.size()} / 200\\n" +
+            "Последние подтверждённые цены закрытия: ${candleCloseHistory.snapshot().takeLast(5).joinToString(", ") { "%.5f".format(it) }}\\n" +
             "Последние стабильные кандидаты: ${stableOhlc.takeLast(3).joinToString(" | ") { "O ${"%.5f".format(it.candle.open)} H ${"%.5f".format(it.candle.high)} L ${"%.5f".format(it.candle.low)} C ${"%.5f".format(it.candle.close)} (${it.stableFrames} кадра)" }}\\n" +
             "ВНИМАНИЕ: индикаторы рассчитаны по пиксельным кандидатам и не являются торговым подтверждением\\n" +
             "BUY / SELL автоматически не выдаются"
@@ -457,8 +457,10 @@ class ScannerService : Service() {
                                 timerReadFrame - closeAtTimerRead.frame in 0..18
                         )
                         persistClosedCandleHistory()
-                        closeAtTimerRead.candle?.close?.let {
-                            candleCloseHistory.record(candleBoundaryCount.toLong(), it)
+                        if (acceptedClose) {
+                            closeAtTimerRead.candle?.close?.let {
+                                candleCloseHistory.record(candleBoundaryCount.toLong(), it)
+                            }
                         }
                         val boundaryCloses = closedCandleHistory.closes()
                         val boundaryIndicators = TechnicalAnalysis.analyze(boundaryCloses)
@@ -556,6 +558,7 @@ class ScannerService : Service() {
             restored.clear()
         }
         closedCandleHistory.restore(restored)
+        candleCloseHistory.restore(closedCandleHistory.snapshot())
         candleBoundaryCount = maxOf(
             candleHistoryPreferences.getInt("boundaryCount", 0),
             closedCandleHistory.lastBoundaryId().coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
@@ -587,7 +590,7 @@ class ScannerService : Service() {
         val lines = listOf(report.headline) +
             report.supportingFactors.map { "• $it" } +
             report.opposingFactors.map { "• $it" }
-        val text = lines.joinToString("\\n")
+        val text = lines.joinToString("\n")
         explanationTextView?.post {
             if (explanationTextView?.text?.toString() != text) {
                 explanationTextView?.text = text
