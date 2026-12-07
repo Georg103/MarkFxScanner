@@ -152,7 +152,17 @@ class ScannerService : Service() {
             setPadding(10, 10, 10, 10)
             setBackgroundColor(Color.rgb(22, 43, 53))
         }
-        root.addView(statusText)
+        // Длинная диагностика прокручивается внутри ограниченной области,
+        // чтобы кнопки профиля, объяснения и журнала не уходили за экран.
+        val statusScrollView = ScrollView(this).apply {
+            isFillViewport = false
+            isVerticalScrollBarEnabled = true
+            setBackgroundColor(Color.rgb(22, 43, 53))
+            addView(statusText, ViewGroup.LayoutParams(-1, -2))
+        }
+        root.addView(statusScrollView, LinearLayout.LayoutParams(
+            -1, (resources.displayMetrics.heightPixels * 0.22f).toInt().coerceIn(150, 300)
+        ))
         root.addView(Button(this).apply {
             text = "ПОКАЗАТЬ ПОДРОБНОСТИ"
             textSize = 11f
@@ -194,7 +204,7 @@ class ScannerService : Service() {
             }
         })
         root.addView(explanationScrollView, LinearLayout.LayoutParams(
-            -1, (resources.displayMetrics.heightPixels * 0.20f).toInt().coerceIn(120, 260)
+            -1, (resources.displayMetrics.heightPixels * 0.16f).toInt().coerceIn(110, 210)
         ))
         root.addView(Button(this).apply {
             text = "СТАТИСТИКА И ЖУРНАЛ"
@@ -220,7 +230,7 @@ class ScannerService : Service() {
             addView(detailsContent, ViewGroup.LayoutParams(-1, -2))
         }
         root.addView(detailsScrollView, LinearLayout.LayoutParams(
-            -1, (resources.displayMetrics.heightPixels * 0.22f).toInt().coerceAtLeast(140)
+            -1, (resources.displayMetrics.heightPixels * 0.18f).toInt().coerceIn(120, 230)
         ))
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
