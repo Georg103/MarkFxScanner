@@ -3,6 +3,7 @@ package com.markfx.scanner
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.AlertDialog
 import android.app.Service
 import android.content.Intent
 import android.graphics.Color
@@ -25,6 +26,7 @@ import android.view.WindowManager
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -47,7 +49,10 @@ class ScannerService : Service() {
     private var statusText: TextView? = null
     private var detailText: TextView? = null
     private var explanationTextView: TextView? = null
+    private var explanationScrollView: ScrollView? = null
     private var detailsScrollView: ScrollView? = null
+    private var chartProfileButton: Button? = null
+    @Volatile private var activeChartProfile = "По умолчанию — S10"
     private var captureText: TextView? = null
     private var detailsExpanded = false
     private var projection: MediaProjection? = null
@@ -57,8 +62,8 @@ class ScannerService : Service() {
     private var captureHandler: Handler? = null
     private var frameCount = 0
     private val ohlcHistory = OhlcHistory(requiredStableFrames = 3)
-    private val candleCloseHistory = CandleCloseHistory(capacity = 200)
-    private val closedCandleHistory = ClosedCandleHistory(capacity = 200, requiredStableFrames = 3)
+    private var candleCloseHistory = CandleCloseHistory(capacity = 200)
+    private var closedCandleHistory = ClosedCandleHistory(capacity = 200, requiredStableFrames = 3)
     private data class StableCloseSnapshot(
         val candle: OHLCRecognizer.Candle?,
         val stableFrames: Int,
@@ -80,7 +85,8 @@ class ScannerService : Service() {
     @Volatile private var candleTimerText = "таймер ещё не распознан"
     @Volatile private var candleTimerRunning = false
     private val candleBoundaryTracker = CandleBoundaryTracker()
-    private val journalPreferences by lazy { getSharedPreferences("signal_journal", MODE_PRIVATE) }
+    private fun journalPreferences() = getSharedPreferences("signal_journal_${profileStorageKey(activeChartProfile)}", MODE_PRIVATE)
+    private val chartProfileSettings by lazy { getSharedPreferences("chart_profile_settings", MODE_PRIVATE) }
     private val signalJournal = mutableListOf<SignalJournal.Entry>()
     @Volatile private var candleBoundaryCount = 0
 
@@ -96,6 +102,7 @@ class ScannerService : Service() {
         }
         val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         projection = manager.getMediaProjection(resultCode, data)
+        activeChartProfile = chartProfileSettings.getString("active_profile", "По умолчанию — S10") ?: "По умолчанию — S10"
         loadSignalJournal()
         loadClosedCandleHistory()
         showOverlay()
@@ -150,6 +157,12 @@ class ScannerService : Service() {
                 text = if (detailsExpanded) "СКРЫТЬ ПОДРОБНОСТИ" else "ПОКАЗАТЬ ПОДРОБНОСТИ"
             }
         })
+        chartProfileButton = Button(this).apply {
+            textSize = 10f
+            setOnClickListener { showChartProfileDialog() }
+        }
+        updateChartProfileButton()
+        root.addView(chartProfileButton)
         val explanationText = TextView(this).apply {
             text = SignalExplanation.from(null, false).let { report ->
                 (listOf(report.headline) + report.supportingFactors.map { "• $it" } +
@@ -159,23 +172,31 @@ class ScannerService : Service() {
             setTextColor(Color.LTGRAY)
             setPadding(10, 8, 10, 8)
             setBackgroundColor(Color.rgb(18, 34, 43))
+        }
+        explanationTextView = explanationText
+        explanationScrollView = ScrollView(this).apply {
+            isFillViewport = false
+            isVerticalScrollBarEnabled = true
             visibility = View.GONE
+            setBackgroundColor(Color.rgb(18, 34, 43))
+            addView(explanationText, ViewGroup.LayoutParams(-1, -2))
         }
         root.addView(Button(this).apply {
             text = "ПОЧЕМУ НЕТ СИГНАЛА?"
             textSize = 11f
             setOnClickListener {
-                explanationText.visibility = if (explanationText.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+                explanationScrollView?.visibility = if (explanationScrollView?.visibility == View.VISIBLE) View.GONE else View.VISIBLE
             }
         })
-        explanationTextView = explanationText
-        root.addView(explanationText)
+        root.addView(explanationScrollView, LinearLayout.LayoutParams(
+            -1, (resources.displayMetrics.heightPixels * 0.20f).toInt().coerceIn(120, 260)
+        ))
         root.addView(Button(this).apply {
             text = "СТАТИСТИКА И ЖУРНАЛ"
             textSize = 11f
             setOnClickListener {
                 explanationText.text = buildJournalSummary()
-                explanationText.visibility = View.VISIBLE
+                explanationScrollView?.visibility = View.VISIBLE
             }
         })
         val detailsContent = TextView(this).apply {
@@ -526,12 +547,76 @@ class ScannerService : Service() {
     }
 
 
-    private val candleHistoryPreferences by lazy {
-        getSharedPreferences("validated_candle_history", MODE_PRIVATE)
+    private fun profileStorageKey(profile: String): String {
+        val normalized = profile.trim().lowercase(Locale.ROOT)
+        val safe = normalized.replace(Regex("[^a-z0-9_-]"), "_").take(28).ifBlank { "chart" }
+        return safe + "_" + Integer.toHexString(normalized.hashCode())
+    }
+
+    private fun candleHistoryPreferences() =
+        getSharedPreferences("validated_candle_history_${profileStorageKey(activeChartProfile)}", MODE_PRIVATE)
+
+    private fun updateChartProfileButton() {
+        chartProfileButton?.text = "ГРАФИК: $activeChartProfile • СМЕНИТЬ"
+    }
+
+    private fun showChartProfileDialog() {
+        val field = EditText(this).apply {
+            setSingleLine(true)
+            setText(activeChartProfile)
+            hint = "Например EUR/USD — S10"
+            setSelection(text.length)
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Профиль графика")
+            .setMessage("Укажи актив и таймфрейм. Для каждой пары и периода будет отдельная история.")
+            .setView(field)
+            .setNegativeButton("Отмена", null)
+            .setPositiveButton("Открыть профиль", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val selected = field.text.toString().trim()
+                if (selected.length < 3) {
+                    field.error = "Укажи актив и таймфрейм"
+                    return@setOnClickListener
+                }
+                if (selected != activeChartProfile) switchChartProfile(selected)
+                dialog.dismiss()
+            }
+        }
+        dialog.window?.setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
+        dialog.show()
+    }
+
+    private fun switchChartProfile(profile: String) {
+        persistClosedCandleHistory()
+        activeChartProfile = profile
+        chartProfileSettings.edit().putString("active_profile", profile).apply()
+        closedCandleHistory = ClosedCandleHistory(capacity = 200, requiredStableFrames = 3)
+        candleCloseHistory = CandleCloseHistory(capacity = 200)
+        candleBoundaryCount = 0
+        ohlcHistory.reset()
+        candleBoundaryTracker.reset()
+        latestStableSnapshot = StableCloseSnapshot(null, 0, -1, false)
+        previousFrameSignature = null
+        stableFrameCount = 0
+        priceScaleLevels = emptyList()
+        priceScaleReadFrame = -1
+        priceScaleText = "ожидаем чтение шкалы для нового графика"
+        loadClosedCandleHistory()
+        loadSignalJournal()
+        updateChartProfileButton()
+        updateSignalExplanation(SignalExplanation.from(
+            TechnicalAnalysis.analyze(closedCandleHistory.closes()),
+            closedCandleHistory.size() >= 35
+        ))
+        updateStatus("Профиль переключён: $activeChartProfile\nИстория этого графика: ${closedCandleHistory.size()}/35\nОжидаем новые подтверждённые закрытия")
     }
 
     private fun loadClosedCandleHistory() {
-        val raw = candleHistoryPreferences.getString("entries", "[]") ?: "[]"
+        val preferences = candleHistoryPreferences()
+        val raw = preferences.getString("entries", "[]") ?: "[]"
         val restored = mutableListOf<ClosedCandleHistory.Entry>()
         runCatching {
             val array = JSONArray(raw)
@@ -560,7 +645,7 @@ class ScannerService : Service() {
         closedCandleHistory.restore(restored)
         candleCloseHistory.restore(closedCandleHistory.snapshot())
         candleBoundaryCount = maxOf(
-            candleHistoryPreferences.getInt("boundaryCount", 0),
+            preferences.getInt("boundaryCount", 0),
             closedCandleHistory.lastBoundaryId().coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
         )
     }
@@ -580,7 +665,7 @@ class ScannerService : Service() {
                 put("direction", candle.direction)
             })
         }
-        candleHistoryPreferences.edit()
+        candleHistoryPreferences().edit()
             .putString("entries", array.toString())
             .putInt("boundaryCount", candleBoundaryCount)
             .apply()
@@ -590,7 +675,15 @@ class ScannerService : Service() {
         val lines = listOf(report.headline) +
             report.supportingFactors.map { "• $it" } +
             report.opposingFactors.map { "• $it" }
-        val text = lines.joinToString("\n")
+        val indicators = TechnicalAnalysis.analyze(closedCandleHistory.closes())
+        val indicatorLine = if (indicators.rsi14 == null || indicators.ema9 == null || indicators.ema21 == null || indicators.macd == null || indicators.macdSignal == null) {
+            "Индикаторы: недостаточно данных"
+        } else {
+            "RSI ${"%.1f".format(indicators.rsi14)} (BUY 50–70 / SELL 30–50)\n" +
+                "EMA 9 ${if (indicators.ema9 > indicators.ema21) "выше" else "ниже/равна"} EMA 21\n" +
+                "MACD ${if (indicators.macd > indicators.macdSignal) "выше" else "ниже/равен"} сигнальной линии"
+        }
+        val text = (lines + listOf("График: $activeChartProfile", indicatorLine)).joinToString("\n")
         explanationTextView?.post {
             if (explanationTextView?.text?.toString() != text) {
                 explanationTextView?.text = text
@@ -610,7 +703,7 @@ class ScannerService : Service() {
 
     private fun loadSignalJournal() {
         signalJournal.clear()
-        val raw = journalPreferences.getString("entries", "[]") ?: "[]"
+        val raw = journalPreferences().getString("entries", "[]") ?: "[]"
         runCatching {
             val array = JSONArray(raw)
             for (i in 0 until array.length()) {
@@ -637,7 +730,7 @@ class ScannerService : Service() {
                 put("reason", item.reason)
             })
         }
-        journalPreferences.edit().putString("entries", array.toString()).apply()
+        journalPreferences().edit().putString("entries", array.toString()).apply()
     }
 
     private fun buildJournalSummary(): String {
