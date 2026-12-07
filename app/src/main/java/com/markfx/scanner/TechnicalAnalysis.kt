@@ -44,17 +44,24 @@ object TechnicalAnalysis {
         val macdSignal = macdSignalSeries[last]
         val histogram = macd - macdSignal
 
+        // Нейтральный боковик не должен получать голоса из-за погрешности
+        // вычислений или RSI ровно около 50.
+        val priceRange = (closes.maxOrNull() ?: closes.last()) -
+            (closes.minOrNull() ?: closes.last())
+        val flatTolerance = maxOf(kotlin.math.abs(closes.last()) * 1e-10, 1e-12)
+        val isFlatMarket = priceRange <= flatTolerance
+
         // Не требуем совпадения всех трёх индикаторов: каждый даёт один голос.
-        // Для сигнала нужны минимум 2 из 3 независимых подтверждений.
-        val bullishVotes = listOf(
+        // RSI 48..52 — нейтральная зона, не подтверждающая ни одно направление.
+        val bullishVotes = if (isFlatMarket) 0 else listOf(
             ema9 > ema21,
             macd > macdSignal,
-            rsi != null && rsi >= 50.0 && rsi <= 70.0
+            rsi != null && rsi > 52.0 && rsi <= 70.0
         ).count { it }
-        val bearishVotes = listOf(
+        val bearishVotes = if (isFlatMarket) 0 else listOf(
             ema9 < ema21,
             macd < macdSignal,
-            rsi != null && rsi >= 30.0 && rsi < 50.0
+            rsi != null && rsi >= 30.0 && rsi < 48.0
         ).count { it }
 
         val signal = when {
@@ -65,7 +72,7 @@ object TechnicalAnalysis {
         val explanation = when (signal) {
             Signal.UP -> "${if (bullishVotes == 3) "СИЛЬНЫЙ" else "ОБЫЧНЫЙ"} BUY: совпали $bullishVotes из 3 факторов (EMA, MACD, RSI)"
             Signal.DOWN -> "${if (bearishVotes == 3) "СИЛЬНЫЙ" else "ОБЫЧНЫЙ"} SELL: совпали $bearishVotes из 3 факторов (EMA, MACD, RSI)"
-            Signal.NONE -> "Недостаточно согласованных факторов: BUY $bullishVotes/3, SELL $bearishVotes/3; нужно минимум 2"
+            Signal.NONE -> if (isFlatMarket) "Боковой рынок: заметного движения цены нет, сигнал пропущен" else "Недостаточно согласованных факторов: BUY $bullishVotes/3, SELL $bearishVotes/3; нужно минимум 2"
         }
 
         return Result(rsi, ema9, ema21, macd, macdSignal, histogram, signal, explanation)
