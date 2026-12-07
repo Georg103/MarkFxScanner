@@ -39,7 +39,7 @@ object CandleTimerReader {
         val left = (width * 0.48f).toInt().coerceIn(0, width - 1)
         val right = (width * 0.72f).toInt().coerceIn(left + 1, width)
         val top = (height * 0.18f).toInt().coerceIn(0, height - 1)
-        val bottom = (height * 0.75f).toInt().coerceIn(top + 1, height)
+        val bottom = (height * 0.90f).toInt().coerceIn(top + 1, height)
         val cropWidth = right - left
         val cropHeight = bottom - top
         val pixels = IntArray(cropWidth * cropHeight)
