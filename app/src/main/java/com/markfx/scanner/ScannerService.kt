@@ -422,8 +422,8 @@ class ScannerService : Service() {
             "Подтверждённых закрытий в буфере: ${candleCloseHistory.size()} / 200\\n" +
             "Последние подтверждённые цены закрытия: ${candleCloseHistory.snapshot().takeLast(5).joinToString(", ") { "%.5f".format(it) }}\\n" +
             "Последние стабильные кандидаты: ${stableOhlc.takeLast(3).joinToString(" | ") { "O ${"%.5f".format(it.candle.open)} H ${"%.5f".format(it.candle.high)} L ${"%.5f".format(it.candle.low)} C ${"%.5f".format(it.candle.close)} (${it.stableFrames} кадра)" }}\\n" +
-            "ВНИМАНИЕ: индикаторы рассчитаны по пиксельным кандидатам и не являются торговым подтверждением\\n" +
-            "BUY / SELL автоматически не выдаются"
+            "Индикаторы рассчитаны по подтверждённым закрытиям; качество экранного распознавания всё равно требует проверки\\n" +
+            "BUY / SELL выдаются только при совпадении условий EMA, MACD и RSI"
         updateDetails(lastDetailsText)
 
         // OCR таймера рядом с текущей свечой.
