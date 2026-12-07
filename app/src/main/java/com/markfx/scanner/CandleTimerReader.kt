@@ -12,7 +12,7 @@ import kotlin.math.abs
  * price line as the chart moves.
  */
 object CandleTimerReader {
-    data class Reading(val seconds: Int, val label: String, val timeframe: String = "S10")
+    data class Reading(val seconds: Int, val label: String, val timeframe: String, val periodSeconds: Int)
 
     private val recognizer by lazy {
         TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
@@ -63,13 +63,21 @@ object CandleTimerReader {
         recognizer.process(InputImage.fromBitmap(enlarged, 0))
             .addOnSuccessListener { result ->
                 val lines = result.textBlocks.flatMap { it.lines }
-                val markerLines = lines.filter { line ->
-                    Regex("\\bS\\s*10\\b", RegexOption.IGNORE_CASE)
-                        .containsMatchIn(line.text.replace(" ", ""))
+                val markerLines = lines.mapNotNull { line ->
+                    val normalized = line.text.replace(" ", "").uppercase()
+                    val match = Regex("\\b(S10|S5|M1|M5)\\b").find(normalized) ?: return@mapNotNull null
+                    val period = when (match.groupValues[1]) {
+                        "S5" -> 5
+                        "S10" -> 10
+                        "M1" -> 60
+                        "M5" -> 300
+                        else -> return@mapNotNull null
+                    }
+                    Triple(line, match.groupValues[1], period)
                 }
                 val timeRegex = Regex("\\b(\\d{1,2}):(\\d{2})\\b")
                 var best: Reading? = null
-                for (marker in markerLines) {
+                for ((marker, timeframe, periodSeconds) in markerLines) {
                     val markerBox = marker.boundingBox ?: continue
                     val nearby = lines.mapNotNull { line ->
                         val box = line.boundingBox ?: return@mapNotNull null
@@ -85,11 +93,13 @@ object CandleTimerReader {
                         if (verticalDistance > 210 || horizontalDistance > 240) return@mapNotNull null
                         val minutes = match.groupValues[1].toIntOrNull() ?: return@mapNotNull null
                         val seconds = match.groupValues[2].toIntOrNull() ?: return@mapNotNull null
-                        if (minutes != 0 || seconds !in 0..10) return@mapNotNull null
-                        Triple(verticalDistance, seconds, match.value)
+                        if (seconds !in 0..59) return@mapNotNull null
+                        val totalSeconds = minutes * 60 + seconds
+                        if (totalSeconds !in 0..periodSeconds) return@mapNotNull null
+                        Triple(verticalDistance, totalSeconds, match.value)
                     }.minByOrNull { it.first }
                     if (nearby != null) {
-                        best = Reading(nearby.second, nearby.third, "S10")
+                        best = Reading(nearby.second, nearby.third, timeframe, periodSeconds)
                         break
                     }
                 }
