@@ -515,6 +515,7 @@ class ScannerService : Service() {
             "Принято закрытий в истории: ${closedCandleHistory.size()}\\n" +
             "Отклонено закрытий с запуска: $rejectedCloseCount\\n" +
             "Последнее решение: $lastCloseDecision\\n" +
+            "Параллельная проверка lifecycle: $lastLifecycleDecision\\n" +
             "Ценовая шкала OCR: ${priceScaleText}\\n" +
             "Возраст шкалы: ${if (priceScaleReadFrame < 0) "ещё не читалась" else "${frameCount - priceScaleReadFrame} кадров"} (допуск 60)\\n" +
             "Координаты отметок X/Y: ${priceScaleLevels.joinToString { "${it.x.toInt()}/${it.y.toInt()}" }}\\n" +
