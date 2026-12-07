@@ -46,6 +46,7 @@ class ScannerService : Service() {
     private var panel: LinearLayout? = null
     private var statusText: TextView? = null
     private var detailText: TextView? = null
+    private var explanationTextView: TextView? = null
     private var detailsScrollView: ScrollView? = null
     private var captureText: TextView? = null
     private var detailsExpanded = false
@@ -96,6 +97,7 @@ class ScannerService : Service() {
         val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         projection = manager.getMediaProjection(resultCode, data)
         loadSignalJournal()
+        loadClosedCandleHistory()
         showOverlay()
         startCapture()
         return START_NOT_STICKY
@@ -166,6 +168,7 @@ class ScannerService : Service() {
                 explanationText.visibility = if (explanationText.visibility == View.VISIBLE) View.GONE else View.VISIBLE
             }
         })
+        explanationTextView = explanationText
         root.addView(explanationText)
         root.addView(Button(this).apply {
             text = "СТАТИСТИКА И ЖУРНАЛ"
@@ -341,6 +344,7 @@ class ScannerService : Service() {
             indicators,
             hasValidatedCloseHistory = validatedCloses.size >= 35
         )
+        updateSignalExplanation(signalReport)
         val signalState = SignalPresentation.create(
             signalReport,
             hasValidatedCloseHistory = validatedCloses.size >= 35,
@@ -368,7 +372,8 @@ class ScannerService : Service() {
             headline + "\\n" +
             "Визуальных кандидатов: ${vision.greenBars + vision.redBars}  |  Зелёных: ${vision.greenBars}  Красных: ${vision.redBars}\\n" +
             "Последняя группа: ${vision.lastDirection}\\n" +
-            "История закрытых свечей: ${validatedCloses.size}/35 • сигнал формируется только после проверки данных"
+            "История закрытых свечей: ${validatedCloses.size}/35 • сигнал формируется только после проверки данных\\n" +
+            "Последний сигнал: ${lastSignalSummary()}"
         )
         val patternAgreement = when {
             vision.patternDirection == "нет" -> "паттерн не добавляет подтверждения"
@@ -442,8 +447,6 @@ class ScannerService : Service() {
                         // A confirmed S10 rollover starts a new candle cycle.
                         // Discard cross-frame matches from the previous cycle.
                         candleBoundaryCount++
-                        val eventTime = System.currentTimeMillis()
-                        recordJournalEntry(SignalJournal.Entry(eventTime, eventTime, SignalJournal.Direction.NONE, "Нет подтверждённых закрытых свечей; BUY/SELL заблокированы"))
                         // Допускаем свечу к индикаторам только после стабильного распознавания,
                         // проверки OHLC, свежей ценовой шкалы и перехода таймера.
                         val acceptedClose = closedCandleHistory.record(
@@ -453,6 +456,7 @@ class ScannerService : Service() {
                             priceScaleValidated = closeAtTimerRead.priceScaleValidated &&
                                 timerReadFrame - closeAtTimerRead.frame in 0..18
                         )
+                        persistClosedCandleHistory()
                         closeAtTimerRead.candle?.close?.let {
                             candleCloseHistory.record(candleBoundaryCount.toLong(), it)
                         }
@@ -480,7 +484,7 @@ class ScannerService : Service() {
                                 System.currentTimeMillis(),
                                 if (acceptedClose) journalDirection else SignalJournal.Direction.NONE,
                                 if (acceptedClose) boundaryState.explanation else
-                                    "Закрытие пропущено: OHLC нестабилен или ценовая шкала не подтверждена"
+                                    "Закрытие пропущено: OHLC нестабилен, устарел или ценовая шкала не подтверждена"
                             )
                         )
                         // Не стираем кандидат, распознанный уже после кадра OCR.
@@ -517,6 +521,88 @@ class ScannerService : Service() {
                 }
             }
         }
+    }
+
+
+    private val candleHistoryPreferences by lazy {
+        getSharedPreferences("validated_candle_history", MODE_PRIVATE)
+    }
+
+    private fun loadClosedCandleHistory() {
+        val raw = candleHistoryPreferences.getString("entries", "[]") ?: "[]"
+        val restored = mutableListOf<ClosedCandleHistory.Entry>()
+        runCatching {
+            val array = JSONArray(raw)
+            for (i in 0 until array.length()) {
+                val item = array.getJSONObject(i)
+                val direction = item.optString("direction", "")
+                val candle = OHLCRecognizer.Candle(
+                    x = item.optInt("x"),
+                    open = item.optDouble("open", Double.NaN),
+                    high = item.optDouble("high", Double.NaN),
+                    low = item.optDouble("low", Double.NaN),
+                    close = item.optDouble("close", Double.NaN),
+                    direction = direction
+                )
+                restored.add(
+                    ClosedCandleHistory.Entry(
+                        boundaryId = item.optLong("boundaryId"),
+                        candle = candle,
+                        stableFrames = item.optInt("stableFrames")
+                    )
+                )
+            }
+        }.onFailure {
+            restored.clear()
+        }
+        closedCandleHistory.restore(restored)
+        candleBoundaryCount = maxOf(
+            candleHistoryPreferences.getInt("boundaryCount", 0),
+            closedCandleHistory.lastBoundaryId().coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        )
+    }
+
+    private fun persistClosedCandleHistory() {
+        val array = JSONArray()
+        closedCandleHistory.snapshot().forEach { entry ->
+            val candle = entry.candle
+            array.put(JSONObject().apply {
+                put("boundaryId", entry.boundaryId)
+                put("stableFrames", entry.stableFrames)
+                put("x", candle.x)
+                put("open", candle.open)
+                put("high", candle.high)
+                put("low", candle.low)
+                put("close", candle.close)
+                put("direction", candle.direction)
+            })
+        }
+        candleHistoryPreferences.edit()
+            .putString("entries", array.toString())
+            .putInt("boundaryCount", candleBoundaryCount)
+            .apply()
+    }
+
+    private fun updateSignalExplanation(report: SignalExplanation.Report) {
+        val lines = listOf(report.headline) +
+            report.supportingFactors.map { "• $it" } +
+            report.opposingFactors.map { "• $it" }
+        val text = lines.joinToString("\\n")
+        explanationTextView?.post {
+            if (explanationTextView?.text?.toString() != text) {
+                explanationTextView?.text = text
+            }
+        }
+    }
+
+    private fun lastSignalSummary(): String {
+        val last = signalJournal.lastOrNull {
+            it.direction == SignalJournal.Direction.BUY ||
+                it.direction == SignalJournal.Direction.SELL
+        } ?: return "пока не было"
+        val time = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
+            .format(Date(last.timestampMillis))
+        return "${last.direction.name} в $time"
     }
 
     private fun loadSignalJournal() {
