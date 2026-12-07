@@ -94,6 +94,27 @@ class ScannerService : Service() {
     private val chartProfileSettings by lazy { getSharedPreferences("chart_profile_settings", MODE_PRIVATE) }
     private val signalJournal = mutableListOf<SignalJournal.Entry>()
     @Volatile private var candleBoundaryCount = 0
+    @Volatile private var cachedClosedSignalReport: SignalExplanation.Report? = null
+    @Volatile private var cachedClosedSignalState: SignalPresentation.State? = null
+
+    /** Пересчёт сигнала только после подтверждённого закрытия или загрузки профиля. */
+    private fun refreshClosedSignalSnapshot() {
+        val closes = closedCandleHistory.closes()
+        val report = SignalExplanation.from(
+            TechnicalAnalysis.analyze(closes),
+            hasValidatedCloseHistory = closes.size >= 35
+        )
+        val state = SignalPresentation.create(
+            report,
+            hasValidatedCloseHistory = closes.size >= 35,
+            boundaryId = candleBoundaryCount.toLong(),
+            sourceFrame = frameCount,
+            currentFrame = frameCount
+        )
+        cachedClosedSignalReport = report
+        cachedClosedSignalState = state
+        updateSignalExplanation(report)
+    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         createNotificationChannel()
@@ -376,18 +397,19 @@ class ScannerService : Service() {
         }
         val validatedCloses = closedCandleHistory.closes()
         val indicators = TechnicalAnalysis.analyze(validatedCloses)
-        val signalReport = SignalExplanation.from(
-            indicators,
-            hasValidatedCloseHistory = validatedCloses.size >= 35
-        )
-        updateSignalExplanation(signalReport)
-        val signalState = SignalPresentation.create(
-            signalReport,
-            hasValidatedCloseHistory = validatedCloses.size >= 35,
-            boundaryId = candleBoundaryCount.toLong(),
-            sourceFrame = frameCount,
-            currentFrame = frameCount
-        )
+        if (cachedClosedSignalReport == null || cachedClosedSignalState == null) {
+            refreshClosedSignalSnapshot()
+        }
+        val signalReport = cachedClosedSignalReport
+            ?: SignalExplanation.from(indicators, validatedCloses.size >= 35)
+        val signalState = cachedClosedSignalState
+            ?: SignalPresentation.create(
+                signalReport,
+                validatedCloses.size >= 35,
+                candleBoundaryCount.toLong(),
+                frameCount,
+                frameCount
+            )
         val indicatorSummary = if (indicators.rsi14 == null || indicators.ema9 == null ||
             indicators.ema21 == null || indicators.macd == null ||
             indicators.macdSignal == null || indicators.macdHistogram == null
@@ -503,17 +525,16 @@ class ScannerService : Service() {
                         }
                         val boundaryCloses = closedCandleHistory.closes()
                         val boundaryIndicators = TechnicalAnalysis.analyze(boundaryCloses)
-                        val boundaryReport = SignalExplanation.from(
-                            boundaryIndicators,
-                            hasValidatedCloseHistory = boundaryCloses.size >= 35
-                        )
-                        val boundaryState = SignalPresentation.create(
-                            boundaryReport,
-                            hasValidatedCloseHistory = boundaryCloses.size >= 35,
-                            boundaryId = candleBoundaryCount.toLong(),
-                            sourceFrame = timerReadFrame,
-                            currentFrame = timerReadFrame
-                        )
+                        // Публикуем новую оценку только после перехода к новой свече.
+                        refreshClosedSignalSnapshot()
+                        val boundaryState = cachedClosedSignalState
+                            ?: SignalPresentation.create(
+                                SignalExplanation.from(boundaryIndicators, boundaryCloses.size >= 35),
+                                boundaryCloses.size >= 35,
+                                candleBoundaryCount.toLong(),
+                                timerReadFrame,
+                                timerReadFrame
+                            )
                         val journalDirection = when (boundaryState.direction) {
                             SignalPresentation.Direction.BUY -> SignalJournal.Direction.BUY
                             SignalPresentation.Direction.SELL -> SignalJournal.Direction.SELL
@@ -661,10 +682,9 @@ class ScannerService : Service() {
         loadClosedCandleHistory()
         loadSignalJournal()
         updateChartProfileButton()
-        updateSignalExplanation(SignalExplanation.from(
-            TechnicalAnalysis.analyze(closedCandleHistory.closes()),
-            closedCandleHistory.size() >= 35
-        ))
+        cachedClosedSignalReport = null
+        cachedClosedSignalState = null
+        refreshClosedSignalSnapshot()
         updateStatus("Профиль переключён: $activeChartProfile\nИстория этого графика: ${closedCandleHistory.size()}/35\nОжидаем новые подтверждённые закрытия")
     }
 
