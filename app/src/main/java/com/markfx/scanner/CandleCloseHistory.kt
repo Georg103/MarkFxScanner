@@ -29,4 +29,17 @@ class CandleCloseHistory(private val capacity: Int = 200) {
 
     @Synchronized
     fun size(): Int = closes.size
+
+    /** Rebuilds the display buffer from the authoritative validated candle history. */
+    @Synchronized
+    fun restore(entries: List<ClosedCandleHistory.Entry>) {
+        closes.clear()
+        lastBoundaryId = -1L
+        entries.sortedBy { it.boundaryId }.takeLast(capacity).forEach { entry ->
+            record(entry.boundaryId, entry.candle.close)
+        }
+    }
+
+    @Synchronized
+    fun lastBoundaryId(): Long = lastBoundaryId
 }
