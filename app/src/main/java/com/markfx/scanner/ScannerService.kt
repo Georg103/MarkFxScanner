@@ -573,7 +573,7 @@ class ScannerService : Service() {
                                     !closeAtTimerRead.priceScaleValidated -> "ценовая шкала не подтверждена или устарела"
                                     timerReadFrame - closeAtTimerRead.frame !in 0..18 -> "кандидат OHLC устарел"
                                     else -> "OHLC не прошёл числовую проверку"
-                                }"
+                                }
                             )
                         )
                         // Не стираем кандидат, распознанный уже после кадра OCR.
