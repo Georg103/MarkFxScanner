@@ -464,6 +464,8 @@ class ScannerService : Service() {
             "График: ${activeChartProfile}\\n" +
             "Автоопределение: ${if (detectedAsset.isBlank()) "ожидаем название актива" else "$detectedAsset / $activeChartTimeframe"}\\n" +
             "История закрытых свечей: ${validatedCloses.size}/35 • сигнал формируется только после проверки данных\\n" +
+            "Закрытия: принято ${closedCandleHistory.size()} • отклонено $rejectedCloseCount • переходов $candleBoundaryCount\\n" +
+            "Последнее закрытие: $lastCloseDecision\\n" +
             "Последний сигнал: ${lastSignalSummary()}"
         )
         val patternAgreement = when {
@@ -722,6 +724,8 @@ class ScannerService : Service() {
         closedCandleHistory = ClosedCandleHistory(capacity = 200, requiredStableFrames = 3)
         candleCloseHistory = CandleCloseHistory(capacity = 200)
         candleBoundaryCount = 0
+        rejectedCloseCount = 0
+        lastCloseDecision = "ожидаем первое закрытие"
         ohlcHistory.reset()
         candleBoundaryTracker.reset()
         latestStableSnapshot = StableCloseSnapshot(null, 0, -1, false)
