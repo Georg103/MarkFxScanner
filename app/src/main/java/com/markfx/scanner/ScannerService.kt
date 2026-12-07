@@ -616,6 +616,15 @@ class ScannerService : Service() {
 
     private fun loadClosedCandleHistory() {
         val preferences = candleHistoryPreferences()
+        if (activeChartProfile == "По умолчанию — S10" && !preferences.contains("entries")) {
+            val legacy = getSharedPreferences("validated_candle_history", MODE_PRIVATE)
+            if (legacy.contains("entries")) {
+                preferences.edit()
+                    .putString("entries", legacy.getString("entries", "[]"))
+                    .putInt("boundaryCount", legacy.getInt("boundaryCount", 0))
+                    .apply()
+            }
+        }
         val raw = preferences.getString("entries", "[]") ?: "[]"
         val restored = mutableListOf<ClosedCandleHistory.Entry>()
         runCatching {
