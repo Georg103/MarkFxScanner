@@ -53,6 +53,11 @@ class ScannerService : Service() {
     private var detailsScrollView: ScrollView? = null
     private var chartProfileButton: Button? = null
     @Volatile private var activeChartProfile = "По умолчанию — S10"
+    @Volatile private var detectedAsset = ""
+    @Volatile private var activeChartTimeframe = "S10"
+    @Volatile private var assetOcrRunning = false
+    private var lastAssetCandidate = ""
+    private var stableAssetReads = 0
     private var captureText: TextView? = null
     private var detailsExpanded = false
     private var projection: MediaProjection? = null
@@ -394,6 +399,7 @@ class ScannerService : Service() {
             "Визуальных кандидатов: ${vision.greenBars + vision.redBars}  |  Зелёных: ${vision.greenBars}  Красных: ${vision.redBars}\\n" +
             "Последняя группа: ${vision.lastDirection}\\n" +
             "График: ${activeChartProfile}\\n" +
+            "Автоопределение: ${if (detectedAsset.isBlank()) "ожидаем название актива" else "$detectedAsset / $activeChartTimeframe"}\\n" +
             "История закрытых свечей: ${validatedCloses.size}/35 • сигнал формируется только после проверки данных\\n" +
             "Последний сигнал: ${lastSignalSummary()}"
         )
@@ -432,7 +438,8 @@ class ScannerService : Service() {
             "Распознавание тел и теней экспериментальное; OHLC не подтверждены\\n" +
             "RSI / EMA / MACD по закрытым свечам: $indicatorSummary\\n" +
             "История OHLC: ${validatedCloses.size} подтверждённых записей; визуальные кандидаты отдельно не используются для сигналов\\n" +
-            "Таймер свечи S10: $candleTimerText\\n" +
+            "Таймер свечи: $candleTimerText\\n" +
+            "Актив OCR: ${if (detectedAsset.isBlank()) "не распознан — профиль не меняем" else detectedAsset}\\n" +
             "Переходов таймера к новой свече замечено: $candleBoundaryCount\\n" +
             "Ценовая шкала OCR: ${priceScaleText}\\n" +
             "Координаты отметок X/Y: ${priceScaleLevels.joinToString { "${it.x.toInt()}/${it.y.toInt()}" }}\\n" +
@@ -519,13 +526,36 @@ class ScannerService : Service() {
                         previousFrameSignature = null
                         stableFrameCount = 0
                     }
-                    candleTimerText = "${reading.label} • стабильных чтений: ${observation.stableReads}"
+                    activeChartTimeframe = reading.timeframe
+                    candleTimerText = "${reading.timeframe} • ${reading.label} • стабильных чтений: ${observation.stableReads}"
+                    maybeApplyDetectedProfile()
                 }
                 }
             }
         }
 
         // OCR выполняется периодически, а не на каждом кадре, чтобы не перегружать устройство.
+        if (frameCount % 90 == 0 && !assetOcrRunning) {
+            assetOcrRunning = true
+            AssetProfileReader.read(bytes, image.width, image.height, plane.rowStride, plane.pixelStride) { asset ->
+                captureHandler?.post {
+                    assetOcrRunning = false
+                    if (asset == null) {
+                        lastAssetCandidate = ""
+                        stableAssetReads = 0
+                    } else {
+                        if (asset == lastAssetCandidate) stableAssetReads++ else {
+                            lastAssetCandidate = asset
+                            stableAssetReads = 1
+                        }
+                        if (stableAssetReads >= 2 && detectedAsset != asset) {
+                            detectedAsset = asset
+                            maybeApplyDetectedProfile()
+                        }
+                    }
+                }
+            }
+        }
         if (frameCount % 90 == 0 && !priceOcrRunning) {
             priceOcrRunning = true
             val priceReadFrame = frameCount
@@ -557,6 +587,19 @@ class ScannerService : Service() {
     private fun candleHistoryPreferences() =
         getSharedPreferences("validated_candle_history_${profileStorageKey(activeChartProfile)}", MODE_PRIVATE)
 
+    private fun maybeApplyDetectedProfile() {
+        val asset = detectedAsset
+        val timeframe = activeChartTimeframe
+        if (asset.isBlank() || timeframe.isBlank()) return
+        val detectedProfile = "$asset — $timeframe"
+        if (activeChartProfile != detectedProfile) {
+            switchChartProfile(detectedProfile)
+            updateStatus(
+                "График распознан автоматически: $detectedProfile\\n" +
+                    "Загружена отдельная история: ${closedCandleHistory.size()}/35"
+            )
+        }
+    }
     private fun updateChartProfileButton() {
         chartProfileButton?.text = "ГРАФИК: $activeChartProfile • СМЕНИТЬ"
     }
