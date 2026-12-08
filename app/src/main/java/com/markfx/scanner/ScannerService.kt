@@ -867,13 +867,27 @@ class ScannerService : Service() {
                 "Закрытых свечей: ${closes.size}"
             )
         }
-        val lastClose = closedCandleHistory.snapshot().lastOrNull()
+        val historyEntries = closedCandleHistory.snapshot()
+        val marketFeatures = MarketFeatureExtractor.extract(historyEntries)
+        val featureLines = if (!marketFeatures.ready) {
+            listOf("РЫНОЧНЫЕ ПРИЗНАКИ: ожидание данных (${marketFeatures.candleCount}/${MarketFeatureExtractor.MIN_CANDLES})")
+        } else {
+            val features = marketFeatures.featureMap()
+            listOf(
+                "ТЕХНИЧЕСКАЯ ОСНОВА ДЛЯ ML (пока без влияния на сигнал)",
+                marketFeatures.summary,
+                "Тренд-эффективность: ${"%.2f".format(features["trend_efficiency_10"] ?: 0f)} • волатильность: ${"%.5f".format(features["volatility_10"] ?: 0f)}",
+                "EMA gap/ATR: ${"%.2f".format(features["ema_gap_atr"] ?: 0f)} • MACD hist/ATR: ${"%.2f".format(features["macd_hist_atr"] ?: 0f)}",
+                "Свечи за 10: BUY ${"%.0f".format((features["bullish_ratio_10"] ?: 0f) * 10)} • SELL ${"%.0f".format((features["bearish_ratio_10"] ?: 0f) * 10)}"
+            )
+        }
+        val lastClose = historyEntries.lastOrNull()
         val closeInfo = if (lastClose == null) {
             "Последнее принятое закрытие: отсутствует"
         } else {
             "Последнее принятое закрытие: №${lastClose.boundaryId} • close ${"%.6f".format(lastClose.candle.close)} • стабильных кадров: ${lastClose.stableFrames}"
         }
-        val text = (lines + listOf("График: $activeChartProfile") + indicatorLines + closeInfo).joinToString("\n")
+        val text = (lines + listOf("График: $activeChartProfile") + indicatorLines + featureLines + closeInfo).joinToString("\n")
         explanationTextView?.post {
             if (explanationTextView?.text?.toString() != text) {
                 explanationTextView?.text = text
