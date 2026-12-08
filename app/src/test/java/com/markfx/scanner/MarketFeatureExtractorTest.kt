@@ -1,0 +1,60 @@
+package com.markfx.scanner
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class MarketFeatureExtractorTest {
+    private fun candles(scale: Double = 1.0): List<ClosedCandleHistory.Entry> {
+        val result = mutableListOf<ClosedCandleHistory.Entry>()
+        var close = 100.0 * scale
+        repeat(60) { index ->
+            val open = close
+            close += (if (index % 5 == 0) -0.15 else 0.25) * scale
+            val high = maxOf(open, close) + 0.12 * scale
+            val low = minOf(open, close) - 0.10 * scale
+            val candle = OHLCRecognizer.Candle(
+                x = index, open = open, high = high, low = low,
+                close = close, direction = if (close > open) "бычья" else "медвежья"
+            )
+            result.add(ClosedCandleHistory.Entry(index + 1L, candle, 3))
+        }
+        return result
+    }
+
+    @Test
+    fun insufficientHistoryIsNotReady() {
+        val snapshot = MarketFeatureExtractor.extract(candles().take(20))
+        assertFalse(snapshot.ready)
+        assertEquals(MarketFeatureExtractor.FEATURE_COUNT, snapshot.features.size)
+    }
+
+    @Test
+    fun validHistoryProducesFiniteFixedLengthVector() {
+        val snapshot = MarketFeatureExtractor.extract(candles())
+        assertTrue(snapshot.ready)
+        assertEquals(MarketFeatureExtractor.FEATURE_COUNT, snapshot.features.size)
+        assertTrue(snapshot.features.all { it.isFinite() })
+        assertEquals(MarketFeatureExtractor.FEATURE_COUNT, snapshot.featureMap().size)
+    }
+
+    @Test
+    fun featuresAreMostlyScaleIndependent() {
+        val normal = MarketFeatureExtractor.extract(candles(1.0))
+        val scaled = MarketFeatureExtractor.extract(candles(1000.0))
+        assertTrue(normal.ready && scaled.ready)
+        for (i in normal.features.indices) {
+            assertEquals(normal.features[i], scaled.features[i], 0.0002f)
+        }
+    }
+
+    @Test
+    fun invalidOhlcNeverProducesReadySnapshot() {
+        val invalid = candles().toMutableList()
+        val original = invalid.last()
+        val bad = original.candle.copy(high = original.candle.low - 1.0)
+        invalid[invalid.lastIndex] = original.copy(candle = bad)
+        assertFalse(MarketFeatureExtractor.extract(invalid).ready)
+    }
+}
