@@ -575,13 +575,16 @@ class ScannerService : Service() {
                         } else {
                             "SHADOW REJECT: ${lifecycleDecision.reason}"
                         }
-                        val acceptedClose = closedCandleHistory.record(
-                            boundaryId = candleBoundaryCount.toLong(),
-                            candidate = closeAtTimerRead.candle,
-                            stableFrames = closeAtTimerRead.stableFrames,
-                            priceScaleValidated = closeAtTimerRead.priceScaleValidated &&
-                                timerReadFrame - closeAtTimerRead.frame in 0..18
-                        )
+                        // Lifecycle — обязательный допуск, а не только диагностический shadow-check.
+                        // История и индикаторы получают закрытие только после всех проверок guard.
+                        val acceptedClose = lifecycleDecision.accepted &&
+                            closedCandleHistory.record(
+                                boundaryId = candleBoundaryCount.toLong(),
+                                candidate = closeAtTimerRead.candle,
+                                stableFrames = closeAtTimerRead.stableFrames,
+                                priceScaleValidated = closeAtTimerRead.priceScaleValidated &&
+                                    timerReadFrame - closeAtTimerRead.frame in 0..18
+                            )
                         persistClosedCandleHistory()
                         if (acceptedClose) {
                             closeAtTimerRead.candle?.close?.let {
@@ -604,6 +607,7 @@ class ScannerService : Service() {
                                 closeAtTimerRead.stableFrames < 3 -> "отклонено: стабильность ${closeAtTimerRead.stableFrames}/3"
                                 !closeAtTimerRead.priceScaleValidated -> "отклонено: ценовая шкала не подтверждена/устарела"
                                 timerReadFrame - closeAtTimerRead.frame !in 0..18 -> "отклонено: кандидат старше 18 кадров"
+                                !lifecycleDecision.accepted -> "отклонено lifecycle: " + lifecycleDecision.reason
                                 else -> "отклонено: OHLC не прошёл числовую проверку"
                             }
                         }
@@ -635,6 +639,7 @@ class ScannerService : Service() {
                                     closeAtTimerRead.stableFrames < 3 -> "недостаточно стабильных кадров (${closeAtTimerRead.stableFrames}/3)"
                                     !closeAtTimerRead.priceScaleValidated -> "ценовая шкала не подтверждена или устарела"
                                     timerReadFrame - closeAtTimerRead.frame !in 0..18 -> "кандидат OHLC устарел"
+                                    !lifecycleDecision.accepted -> lifecycleDecision.reason
                                     else -> "OHLC не прошёл числовую проверку"
                                 }
                             )
