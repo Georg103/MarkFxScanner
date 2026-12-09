@@ -71,6 +71,7 @@ class ScannerService : Service() {
     private var candleCloseHistory = CandleCloseHistory(capacity = 200)
     private var closedCandleHistory = ClosedCandleHistory(capacity = 200, requiredStableFrames = 3)
     private val candleLifecycleGuard = CandleLifecycleGuard(requiredStableFrames = 3)
+    private val marketTrainingDataset = MarketTrainingDataset(capacity = 1000)
     @Volatile private var lastLifecycleDecision = "ожидаем проверку lifecycle"
     private data class StableCloseSnapshot(
         val candle: OHLCRecognizer.Candle?,
@@ -138,6 +139,7 @@ class ScannerService : Service() {
         activeChartProfile = chartProfileSettings.getString("active_profile", "По умолчанию — S10") ?: "По умолчанию — S10"
         loadSignalJournal()
         loadClosedCandleHistory()
+        loadMarketTrainingDataset()
         showOverlay()
         startCapture()
         return START_NOT_STICKY
@@ -584,6 +586,15 @@ class ScannerService : Service() {
                         if (acceptedClose) {
                             closeAtTimerRead.candle?.close?.let {
                                 candleCloseHistory.record(candleBoundaryCount.toLong(), it)
+                                val featureSnapshot = MarketFeatureExtractor.extract(closedCandleHistory.snapshot())
+                                marketTrainingDataset.observeAcceptedClose(
+                                    profile = activeChartProfile,
+                                    boundaryId = candleBoundaryCount.toLong(),
+                                    timestampMillis = System.currentTimeMillis(),
+                                    close = it,
+                                    features = if (featureSnapshot.ready) featureSnapshot.features.toList() else emptyList()
+                                )
+                                persistMarketTrainingDataset()
                             }
                             lastCloseDecision = "принято: закрытие ${candleBoundaryCount}"
                         } else {
@@ -697,6 +708,81 @@ class ScannerService : Service() {
     private fun candleHistoryPreferences() =
         getSharedPreferences("validated_candle_history_${profileStorageKey(activeChartProfile)}", MODE_PRIVATE)
 
+    private fun marketTrainingPreferences() =
+        getSharedPreferences("market_training_dataset_${profileStorageKey(activeChartProfile)}", MODE_PRIVATE)
+
+    private fun loadMarketTrainingDataset() {
+        val preferences = marketTrainingPreferences()
+        val restored = mutableListOf<MarketTrainingDataset.Entry>()
+        var pending: MarketTrainingDataset.Pending? = null
+        runCatching {
+            val array = JSONArray(preferences.getString("entries", "[]") ?: "[]")
+            for (i in 0 until array.length()) {
+                val item = array.getJSONObject(i)
+                val values = item.getJSONArray("features")
+                val features = (0 until values.length()).map { values.getDouble(it).toFloat() }
+                val outcome = runCatching {
+                    MarketTrainingDataset.Outcome.valueOf(item.optString("outcome", "FLAT"))
+                }.getOrDefault(MarketTrainingDataset.Outcome.FLAT)
+                restored.add(
+                    MarketTrainingDataset.Entry(
+                        profile = item.optString("profile", activeChartProfile),
+                        boundaryId = item.optLong("boundaryId"),
+                        timestampMillis = item.optLong("timestampMillis"),
+                        referenceClose = item.optDouble("referenceClose", Double.NaN),
+                        outcomeClose = item.optDouble("outcomeClose", Double.NaN),
+                        features = features,
+                        outcome = outcome
+                    )
+                )
+            }
+            val rawPending = preferences.getString("pending", null)
+            if (!rawPending.isNullOrBlank()) {
+                val item = JSONObject(rawPending)
+                val values = item.getJSONArray("features")
+                pending = MarketTrainingDataset.Pending(
+                    profile = item.optString("profile", activeChartProfile),
+                    boundaryId = item.optLong("boundaryId"),
+                    timestampMillis = item.optLong("timestampMillis"),
+                    referenceClose = item.optDouble("referenceClose", Double.NaN),
+                    features = (0 until values.length()).map { values.getDouble(it).toFloat() }
+                )
+            }
+        }.onFailure {
+            restored.clear()
+            pending = null
+        }
+        marketTrainingDataset.restore(restored, pending)
+    }
+
+    private fun persistMarketTrainingDataset() {
+        val entries = JSONArray()
+        marketTrainingDataset.snapshot().forEach { entry ->
+            entries.put(JSONObject().apply {
+                put("profile", entry.profile)
+                put("boundaryId", entry.boundaryId)
+                put("timestampMillis", entry.timestampMillis)
+                put("referenceClose", entry.referenceClose)
+                put("outcomeClose", entry.outcomeClose)
+                put("features", JSONArray(entry.features))
+                put("outcome", entry.outcome.name)
+            })
+        }
+        val pending = marketTrainingDataset.pendingSnapshot()?.let { item ->
+            JSONObject().apply {
+                put("profile", item.profile)
+                put("boundaryId", item.boundaryId)
+                put("timestampMillis", item.timestampMillis)
+                put("referenceClose", item.referenceClose)
+                put("features", JSONArray(item.features))
+            }.toString()
+        }
+        marketTrainingPreferences().edit()
+            .putString("entries", entries.toString())
+            .putString("pending", pending)
+            .apply()
+    }
+
     private fun maybeApplyDetectedProfile() {
         val asset = detectedAsset
         val timeframe = activeChartTimeframe
@@ -745,6 +831,7 @@ class ScannerService : Service() {
 
     private fun switchChartProfile(profile: String) {
         persistClosedCandleHistory()
+        persistMarketTrainingDataset()
         activeChartProfile = profile
         chartProfileSettings.edit().putString("active_profile", profile).apply()
         closedCandleHistory = ClosedCandleHistory(capacity = 200, requiredStableFrames = 3)
@@ -764,6 +851,7 @@ class ScannerService : Service() {
         priceScaleText = "ожидаем чтение шкалы для нового графика"
         loadClosedCandleHistory()
         loadSignalJournal()
+        loadMarketTrainingDataset()
         updateChartProfileButton()
         cachedClosedSignalReport = null
         cachedClosedSignalState = null
@@ -876,6 +964,7 @@ class ScannerService : Service() {
             listOf(
                 "ТЕХНИЧЕСКАЯ ОСНОВА ДЛЯ ML (пока без влияния на сигнал)",
                 marketFeatures.summary,
+                "Обучающая выборка: ${marketTrainingDataset.size()} размечено • ${if (marketTrainingDataset.pendingSnapshot() != null) "1 ожидает исхода" else "нет ожидающего"}",
                 "Тренд-эффективность: ${"%.2f".format(features["trend_efficiency_10"] ?: 0f)} • волатильность: ${"%.5f".format(features["volatility_10"] ?: 0f)}",
                 "EMA gap/ATR: ${"%.2f".format(features["ema_gap_atr"] ?: 0f)} • MACD hist/ATR: ${"%.2f".format(features["macd_hist_atr"] ?: 0f)}",
                 "Свечи за 10: BUY ${"%.0f".format((features["bullish_ratio_10"] ?: 0f) * 10)} • SELL ${"%.0f".format((features["bearish_ratio_10"] ?: 0f) * 10)}"
