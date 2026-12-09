@@ -103,6 +103,7 @@ class MarketTrainingDataset(private val capacity: Int = 1000) {
                     entry.features.all { it.isFinite() }
             }
             .sortedBy { it.boundaryId }
+            .toList()
             .takeLast(capacity)
             .forEach { entries.addLast(it) }
         pending = savedPending?.takeIf {
