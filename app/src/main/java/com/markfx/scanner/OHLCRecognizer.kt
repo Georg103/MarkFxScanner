@@ -144,10 +144,13 @@ object OHLCRecognizer {
             }
 
             val wickXs = (x - 2..x + 2).filter { it in left until right }
+            // У свечи может не быть одной из теней. В таком случае экстремум
+            // совпадает с краем тела: отсутствие цветного продолжения не делает
+            // само тело недействительным и не должно выбрасывать всю свечу.
             val highY = wickXs.mapNotNull { wickEnd(body.top - 1, -1, it) }
-                .minOrNull() ?: run { rejected++; return@mapNotNull null }
+                .minOrNull() ?: body.top
             val lowY = wickXs.mapNotNull { wickEnd(body.bottom + 1, 1, it) }
-                .maxOrNull() ?: run { rejected++; return@mapNotNull null }
+                .maxOrNull() ?: body.bottom
             val openY = if (body.direction > 0) body.bottom else body.top
             val closeY = if (body.direction > 0) body.top else body.bottom
             val open = PriceScaleReader.priceAtY(openY.toFloat(), levels)
