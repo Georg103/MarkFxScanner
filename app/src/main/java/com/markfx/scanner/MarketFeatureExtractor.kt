@@ -34,7 +34,7 @@ object MarketFeatureExtractor {
     )
 
     fun extract(entries: List<ClosedCandleHistory.Entry>): Snapshot {
-        val candles = entries.takeLast(200).map { it.candle }
+        val candles = entries.toList().takeLast(200).map { it.candle }
         if (candles.size < MIN_CANDLES || candles.any { !valid(it) }) {
             return Snapshot(
                 candles.size, false, FloatArray(FEATURE_COUNT), featureNames,
@@ -50,7 +50,7 @@ object MarketFeatureExtractor {
             val previous = closes[closes.lastIndex - period]
             (last.close / previous - 1.0).coerceIn(-1.0, 1.0)
         }
-        val logReturns = (1 until closes.size).takeLast(10).map { i ->
+        val logReturns = (1 until closes.size).toList().takeLast(10).map { i ->
             ln(closes[i] / closes[i - 1])
         }
         val volatility = if (logReturns.isEmpty()) 0.0 else {
