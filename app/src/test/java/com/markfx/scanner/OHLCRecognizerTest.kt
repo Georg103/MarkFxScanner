@@ -163,4 +163,53 @@ class OHLCRecognizerTest {
         assertTrue(result.candles.isEmpty())
         assertEquals("кадр некорректен", result.message)
     }
+
+    @Test
+    fun recognizesCandleWithoutUpperWick() {
+        val bytes = frame()
+        for (y in 80..100) for (x in 78..82) paint(bytes, x, y, 1)
+        for (y in 101..110) paint(bytes, 80, y, 1)
+
+        val result = OHLCRecognizer.recognize(
+            bytes, width, height, rowStride, pixelStride, null, levels
+        )
+
+        assertEquals(1, result.candles.size)
+        val candle = result.candles.single()
+        assertEquals("бычья", candle.direction)
+        assertEquals(candle.close, candle.high, 0.0000001)
+        assertTrue(candle.close > candle.open)
+    }
+
+    @Test
+    fun recognizesCandleWithoutLowerWick() {
+        val bytes = frame()
+        for (y in 80..100) for (x in 78..82) paint(bytes, x, y, -1)
+        for (y in 70..79) paint(bytes, 80, y, -1)
+
+        val result = OHLCRecognizer.recognize(
+            bytes, width, height, rowStride, pixelStride, null, levels
+        )
+
+        assertEquals(1, result.candles.size)
+        val candle = result.candles.single()
+        assertEquals("медвежья", candle.direction)
+        assertEquals(candle.close, candle.low, 0.0000001)
+        assertTrue(candle.open > candle.close)
+    }
+
+    @Test
+    fun recognizesCandleWithoutAnyWicks() {
+        val bytes = frame()
+        for (y in 80..100) for (x in 78..82) paint(bytes, x, y, 1)
+
+        val result = OHLCRecognizer.recognize(
+            bytes, width, height, rowStride, pixelStride, null, levels
+        )
+
+        assertEquals(1, result.candles.size)
+        val candle = result.candles.single()
+        assertEquals(candle.high, candle.close, 0.0000001)
+        assertEquals(candle.low, candle.open, 0.0000001)
+    }
 }
