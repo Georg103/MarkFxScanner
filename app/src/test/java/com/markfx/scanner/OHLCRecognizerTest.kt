@@ -73,6 +73,38 @@ class OHLCRecognizerTest {
     }
 
     @Test
+    fun recognizesCandleWithoutUpperWick() {
+        val bytes = frame()
+        for (y in 80..100) for (x in 78..82) paint(bytes, x, y, 1)
+        for (y in 101..110) paint(bytes, 80, y, 1)
+
+        val result = OHLCRecognizer.recognize(
+            bytes, width, height, rowStride, pixelStride, null, levels
+        )
+
+        assertEquals(1, result.candles.size)
+        val candle = result.candles.single()
+        assertEquals(candle.close, candle.high, 0.0000001)
+        assertTrue(candle.open > candle.low)
+    }
+
+    @Test
+    fun recognizesCandleWithoutLowerWick() {
+        val bytes = frame()
+        for (y in 80..100) for (x in 78..82) paint(bytes, x, y, 1)
+        for (y in 70..79) paint(bytes, 80, y, 1)
+
+        val result = OHLCRecognizer.recognize(
+            bytes, width, height, rowStride, pixelStride, null, levels
+        )
+
+        assertEquals(1, result.candles.size)
+        val candle = result.candles.single()
+        assertEquals(candle.open, candle.low, 0.0000001)
+        assertTrue(candle.high > candle.close)
+    }
+
+    @Test
     fun rejectsCandleWhenPriceScaleDoesNotCoverWicks() {
         val bytes = frame()
         drawCandle(bytes, 80, 1)
