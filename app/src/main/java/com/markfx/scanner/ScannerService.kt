@@ -193,7 +193,7 @@ class ScannerService : Service() {
                 }
                 .onFailure {
                     externalQuote = null
-                    externalQuoteStatus = "внешний источник временно недоступен: \${it.message ?: "ошибка сети"}"
+                    externalQuoteStatus = "внешний источник временно недоступен: ${it.message ?: "ошибка сети"}"
                 }
         }, 0, 20, TimeUnit.SECONDS)
     }
@@ -212,11 +212,11 @@ class ScannerService : Service() {
         }
         val gap = lastClose?.candle?.close?.takeIf { it > 0.0 }?.let { close ->
             val percent = (quote.mid / close - 1.0) * 100.0
-            " • \${if (percent >= 0) "+" else ""}\${"%.4f".format(Locale.US, percent)}% от последнего закрытого close"
+            " • ${if (percent >= 0) "+" else ""}${"%.4f".format(Locale.US, percent)}% от последнего закрытого close"
         } ?: ""
         return listOf(
-            "ВНЕШНЯЯ КОТИРОВКА \${quote.symbol}: \${"%.6f".format(Locale.US, quote.mid)}",
-            "Источник: \${quote.source} • $state$gap",
+            "ВНЕШНЯЯ КОТИРОВКА ${quote.symbol}: ${"%.6f".format(Locale.US, quote.mid)}",
+            "Источник: ${quote.source} • $state$gap",
             "Это независимый ориентир, не синхронное сравнение с текущей ценой Pocket Option и не торговый сигнал"
         )
     }
