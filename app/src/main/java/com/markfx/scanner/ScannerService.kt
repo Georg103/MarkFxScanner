@@ -35,6 +35,9 @@ import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.TimeUnit
 
 class ScannerService : Service() {
     companion object {
@@ -66,6 +69,9 @@ class ScannerService : Service() {
     private var virtualDisplay: VirtualDisplay? = null
     private var captureThread: HandlerThread? = null
     private var captureHandler: Handler? = null
+    private var externalQuoteExecutor: ScheduledExecutorService? = null
+    @Volatile private var externalQuote: ExternalQuoteClient.Quote? = null
+    @Volatile private var externalQuoteStatus = "ожидаем распознавание обычной валютной пары"
     private var frameCount = 0
     private val ohlcHistory = OhlcHistory(requiredStableFrames = 3)
     private var candleCloseHistory = CandleCloseHistory(capacity = 200)
@@ -141,8 +147,78 @@ class ScannerService : Service() {
         loadClosedCandleHistory()
         loadMarketTrainingDataset()
         showOverlay()
+        startExternalQuoteMonitor()
         startCapture()
         return START_NOT_STICKY
+    }
+
+    /**
+     * Внешняя котировка используется только как независимый справочный источник.
+     * Для OTC и нераспознанных инструментов запросы не выполняются.
+     * Она не участвует в расчёте BUY/SELL.
+     */
+    private fun startExternalQuoteMonitor() {
+        if (externalQuoteExecutor != null) return
+        externalQuoteExecutor = Executors.newSingleThreadScheduledExecutor()
+        externalQuoteExecutor?.scheduleWithFixedDelay({
+            val asset = detectedAsset.trim().uppercase(Locale.ROOT)
+            if (asset.isBlank()) {
+                externalQuoteStatus = "ожидаем распознавание актива"
+                externalQuote = null
+                return@scheduleWithFixedDelay
+            }
+            if (asset.endsWith(" OTC")) {
+                externalQuote = null
+                externalQuoteStatus = "OTC: внешняя котировка отключена — источник не отражает внутренние цены Pocket Option"
+                return@scheduleWithFixedDelay
+            }
+            val symbol = asset.replace("/", "")
+            if (!symbol.matches(Regex("[A-Z]{6}")) &&
+                !symbol.matches(Regex("(BTC|ETH|LTC|XRP|BCH|ADA|SOL|DOT|DOGE)(USD|EUR|GBP)"))
+            ) {
+                externalQuote = null
+                externalQuoteStatus = "внешний источник не поддерживает распознанный инструмент $asset"
+                return@scheduleWithFixedDelay
+            }
+            runCatching { ExternalQuoteClient.fetch(symbol) }
+                .onSuccess { quote ->
+                    externalQuote = quote
+                    externalQuoteStatus = if (quote.stale || quote.quoteAgeSeconds > 120L ||
+                        !quote.marketState.equals("open", ignoreCase = true)
+                    ) {
+                        "Внешняя котировка устарела или рынок закрыт"
+                    } else {
+                        "Внешняя котировка получена"
+                    }
+                }
+                .onFailure {
+                    externalQuote = null
+                    externalQuoteStatus = "внешний источник временно недоступен: \${it.message ?: "ошибка сети"}"
+                }
+        }, 0, 20, TimeUnit.SECONDS)
+    }
+
+    private fun externalQuoteLines(lastClose: ClosedCandleHistory.Entry?): List<String> {
+        val quote = externalQuote
+        if (quote == null) return listOf(
+            "ВНЕШНИЕ ДАННЫЕ: $externalQuoteStatus",
+            "Внешние котировки не влияют на BUY/SELL"
+        )
+        val age = quote.quoteAgeSeconds.coerceAtLeast(0L)
+        val state = when {
+            quote.stale || age > 120L -> "УСТАРЕЛА ($age сек.)"
+            !quote.marketState.equals("open", ignoreCase = true) -> "РЫНОК ЗАКРЫТ"
+            else -> "актуальность по источнику: $age сек."
+        }
+        val gap = lastClose?.candle?.close?.takeIf { it > 0.0 }?.let { close ->
+            val percent = (quote.mid / close - 1.0) * 100.0
+            " • \${if (percent >= 0) "+" else ""}\${"%.4f".format(Locale.US, percent)}% от последнего закрытого close"
+        } ?: ""
+        return listOf(
+            "ВНЕШНЯЯ КОТИРОВКА \${quote.symbol}: \${"%.6f".format(Locale.US, quote.mid)}",
+            "Источник: \${quote.source} • $state$gap",
+            "Это независимый ориентир, не синхронное сравнение с текущей ценой Pocket Option и не торговый сигнал"
+        )
     }
 
     private fun showOverlay() {
@@ -999,7 +1075,8 @@ class ScannerService : Service() {
         } else {
             "Последнее принятое закрытие: №${lastClose.boundaryId} • close ${"%.6f".format(lastClose.candle.close)} • стабильных кадров: ${lastClose.stableFrames}"
         }
-        val text = (lines + listOf("График: $activeChartProfile") + indicatorLines + featureLines + aiLines + closeInfo).joinToString("\n")
+        val externalLines = externalQuoteLines(lastClose)
+        val text = (lines + listOf("График: $activeChartProfile") + indicatorLines + featureLines + aiLines + closeInfo + externalLines).joinToString("\n")
         explanationTextView?.post {
             if (explanationTextView?.text?.toString() != text) {
                 explanationTextView?.text = text
@@ -1105,6 +1182,9 @@ class ScannerService : Service() {
         virtualDisplay = null
         imageReader?.close()
         imageReader = null
+        externalQuoteExecutor?.shutdownNow()
+        externalQuoteExecutor = null
+        externalQuote = null
         captureThread?.quitSafely()
         captureThread = null
         captureHandler = null
