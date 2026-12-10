@@ -975,13 +975,31 @@ class ScannerService : Service() {
                 "Свечи за 10: BUY ${"%.0f".format((features["bullish_ratio_10"] ?: 0f) * 10)} • SELL ${"%.0f".format((features["bearish_ratio_10"] ?: 0f) * 10)}"
             )
         }
+        val aiPrediction = MarketAiModel.evaluateAndPredict(
+            marketTrainingDataset.snapshot(),
+            if (marketFeatures.ready) marketFeatures.features.toList() else emptyList()
+        )
+        val aiLines = if (aiPrediction.ready) {
+            listOf(
+                "ЛОКАЛЬНЫЙ ИИ (экспериментальная оценка, не меняет сигнал)",
+                "Вероятность направления следующей свечи: BUY ${"%.1f".format(aiPrediction.probabilityUp!! * 100)}% • SELL ${"%.1f".format(aiPrediction.probabilityDown!! * 100)}%",
+                "Уверенность модели: ${"%.1f".format(aiPrediction.confidence!! * 100)}% • проверка: ${"%.1f".format(aiPrediction.validationBalancedAccuracy!! * 100)}% balanced accuracy",
+                aiPrediction.status
+            )
+        } else {
+            listOf(
+                "ЛОКАЛЬНЫЙ ИИ: пока не допущен к оценке",
+                aiPrediction.status,
+                "Обучающих примеров: ${marketTrainingDataset.size()} • требуется минимум 80 направленных исходов и успешная проверка"
+            )
+        }
         val lastClose = historyEntries.lastOrNull()
         val closeInfo = if (lastClose == null) {
             "Последнее принятое закрытие: отсутствует"
         } else {
             "Последнее принятое закрытие: №${lastClose.boundaryId} • close ${"%.6f".format(lastClose.candle.close)} • стабильных кадров: ${lastClose.stableFrames}"
         }
-        val text = (lines + listOf("График: $activeChartProfile") + indicatorLines + featureLines + closeInfo).joinToString("\n")
+        val text = (lines + listOf("График: $activeChartProfile") + indicatorLines + featureLines + aiLines + closeInfo).joinToString("\n")
         explanationTextView?.post {
             if (explanationTextView?.text?.toString() != text) {
                 explanationTextView?.text = text
