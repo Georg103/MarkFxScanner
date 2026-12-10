@@ -32,8 +32,8 @@ class CandleBoundaryTracker {
         val validCountdownStep = previous == null ||
             seconds == previous ||
             (seconds < previous && previous - seconds <= 3)
-        val boundary = previous != null && previous <= 3 && seconds >= periodSeconds - 2 &&
-            stableReads >= 2
+        val boundary = previous != null && reachedFinalSeconds && previous <= 3 &&
+            seconds >= periodSeconds - 2 && stableReads >= 2
 
         if (boundary) {
             // Start a fresh cycle; never let stability from the old cycle leak forward.
@@ -53,7 +53,7 @@ class CandleBoundaryTracker {
             stableReads = if (previous == null) 1 else stableReads + 1
         }
 
-        if (seconds <= 2) reachedFinalSeconds = true
+        if (seconds <= 3) reachedFinalSeconds = true
         previousSeconds = seconds
         return Observation(false, stableReads)
     }
