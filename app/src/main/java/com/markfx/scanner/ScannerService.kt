@@ -534,7 +534,7 @@ class ScannerService : Service() {
         updateDetails(lastDetailsText)
 
         // OCR таймера рядом с текущей свечой.
-        if (frameCount % 18 == 0 && !candleTimerRunning) {
+        if (frameCount % 6 == 0 && !candleTimerRunning) {
             candleTimerRunning = true
             // OCR завершится позже; сохраняем состояние кандидата именно на кадре,
             // по которому читался таймер, а не на более новом кадре из callback.
