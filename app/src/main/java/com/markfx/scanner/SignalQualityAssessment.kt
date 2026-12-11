@@ -29,6 +29,10 @@ object SignalQualityAssessment {
         val details = mutableListOf(
             "Технические факторы: ${report.supportingFactors.size} за • ${report.opposingFactors.size} против"
         )
+        if (!prediction.ready) {
+            details.add("ML пока не прошёл проверку — общий балл не рассчитывается")
+            return Result(null, "НЕДОСТАТОЧНО ПРОВЕРЕННЫХ ДАННЫХ ML", details)
+        }
         var score = technicalAgreement * 70.0
         if (prediction.ready) {
             val aiUp = prediction.probabilityUp ?: 0.5
@@ -39,9 +43,6 @@ object SignalQualityAssessment {
             details.add(
                 "ML: ${if (aligned) "согласен" else "расходится"} с сигналом • оценка направления ${"%.1f".format(java.util.Locale.US, maxOf(aiUp, 1.0 - aiUp) * 100)}%"
             )
-        } else {
-            score += 15.0
-            details.add("ML пока не прошёл проверку — итоговый балл учитывает только технические факторы")
         }
         val bounded = score.toInt().coerceIn(0, 100)
         val label = when {
