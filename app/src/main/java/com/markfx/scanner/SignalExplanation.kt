@@ -15,7 +15,8 @@ object SignalExplanation {
     fun from(
         result: TechnicalAnalysis.Result?,
         hasValidatedCloseHistory: Boolean,
-        regime: MarketRegimeAnalyzer.Assessment? = null
+        regime: MarketRegimeAnalyzer.Assessment? = null,
+        candleEntries: List<ClosedCandleHistory.Entry> = emptyList()
     ): Report {
         if (!hasValidatedCloseHistory || result == null ||
             result.rsi14 == null || result.ema9 == null || result.ema21 == null ||
@@ -48,9 +49,21 @@ object SignalExplanation {
             )
         }
 
+        val ohlc = OhlcSignalFilter.assess(candleEntries, proposedDirection)
+        if (ohlc.blocked) {
+            return Report(
+                "НЕТ СИГНАЛА — фильтр свечной структуры",
+                ohlc.supportingFactors,
+                ohlc.opposingFactors,
+                false
+            )
+        }
+
         val support = mutableListOf<String>()
         val oppose = mutableListOf<String>()
         regime?.let { support.add("Режим: ${it.explanation}") }
+        support.addAll(ohlc.supportingFactors)
+        oppose.addAll(ohlc.opposingFactors)
         val bullish = result.ema9 > result.ema21
         val macdBullish = result.macd > result.macdSignal
         val rsi = result.rsi14
