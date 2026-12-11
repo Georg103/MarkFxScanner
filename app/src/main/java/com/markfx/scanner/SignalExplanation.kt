@@ -12,7 +12,7 @@ object SignalExplanation {
         val isActionable: Boolean
     )
 
-    fun from(result: TechnicalAnalysis.Result?, hasValidatedCloseHistory: Boolean): Report {
+    fun from(\n        result: TechnicalAnalysis.Result?,\n        hasValidatedCloseHistory: Boolean,\n        regime: MarketRegimeAnalyzer.Assessment? = null\n    ): Report {
         if (!hasValidatedCloseHistory || result == null ||
             result.rsi14 == null || result.ema9 == null || result.ema21 == null ||
             result.macd == null || result.macdSignal == null
@@ -25,8 +25,28 @@ object SignalExplanation {
             )
         }
 
+        val proposedDirection = result.signal
+        val regimeBlocks = when {
+            regime?.regime == MarketRegimeAnalyzer.Regime.RANGE ->
+                "Рынок в боковом движении — направленный сигнал заблокирован"
+            proposedDirection == TechnicalAnalysis.Signal.UP && regime?.regime == MarketRegimeAnalyzer.Regime.TREND_DOWN ->
+                "BUY противоречит подтверждённому нисходящему режиму"
+            proposedDirection == TechnicalAnalysis.Signal.DOWN && regime?.regime == MarketRegimeAnalyzer.Regime.TREND_UP ->
+                "SELL противоречит подтверждённому восходящему режиму"
+            else -> null
+        }
+        if (regimeBlocks != null) {
+            return Report(
+                "НЕТ СИГНАЛА — фильтр рыночного режима",
+                listOfNotNull(regime?.explanation),
+                listOf(regimeBlocks),
+                false
+            )
+        }
+
         val support = mutableListOf<String>()
         val oppose = mutableListOf<String>()
+        regime?.let { support.add("Режим: ${it.explanation}") }
         val bullish = result.ema9 > result.ema21
         val macdBullish = result.macd > result.macdSignal
         val rsi = result.rsi14
