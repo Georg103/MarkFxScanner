@@ -26,6 +26,7 @@ import android.view.WindowManager
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -59,6 +60,7 @@ class ScannerService : Service() {
     @Volatile private var activeChartProfile = "По умолчанию — S10"
     @Volatile private var detectedAsset = ""
     @Volatile private var activeChartTimeframe = "S10"
+    @Volatile private var autoProfileDetectionEnabled = true
     @Volatile private var assetOcrRunning = false
     private var lastAssetCandidate = ""
     private var stableAssetReads = 0
@@ -146,6 +148,7 @@ class ScannerService : Service() {
         val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         projection = manager.getMediaProjection(resultCode, data)
         activeChartProfile = chartProfileSettings.getString("active_profile", "По умолчанию — S10") ?: "По умолчанию — S10"
+        autoProfileDetectionEnabled = chartProfileSettings.getBoolean("auto_profile_detection", true)
         loadSignalJournal()
         loadSignalOutcomeAudit()
         loadClosedCandleHistory()
@@ -880,6 +883,7 @@ class ScannerService : Service() {
     }
 
     private fun maybeApplyDetectedProfile() {
+        if (!autoProfileDetectionEnabled) return
         val asset = detectedAsset
         val timeframe = activeChartTimeframe
         if (asset.isBlank() || timeframe.isBlank()) return
@@ -893,7 +897,7 @@ class ScannerService : Service() {
         }
     }
     private fun updateChartProfileButton() {
-        chartProfileButton?.text = "ГРАФИК: $activeChartProfile • СМЕНИТЬ"
+        chartProfileButton?.text = "ГРАФИК: $activeChartProfile • " + (if (autoProfileDetectionEnabled) "АВТО" else "РУЧНОЙ") + " • СМЕНИТЬ"
     }
 
     private fun showChartProfileDialog() {
@@ -903,21 +907,42 @@ class ScannerService : Service() {
             hint = "Например EUR/USD — S10"
             setSelection(text.length)
         }
+        val autoCheck = CheckBox(this).apply {
+            text = "Автоматически определять актив и период"
+            isChecked = autoProfileDetectionEnabled
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(48, 12, 48, 0)
+            addView(field)
+            addView(autoCheck)
+        }
         val dialog = AlertDialog.Builder(this)
             .setTitle("Профиль графика")
-            .setMessage("Укажи актив и таймфрейм. Для каждой пары и периода будет отдельная история.")
-            .setView(field)
+            .setMessage("Выбери профиль вручную или включи автоматическое определение.")
+            .setView(content)
             .setNegativeButton("Отмена", null)
-            .setPositiveButton("Открыть профиль", null)
+            .setPositiveButton("Применить", null)
             .create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val selected = field.text.toString().trim()
-                if (selected.length < 3) {
-                    field.error = "Укажи актив и таймфрейм"
-                    return@setOnClickListener
+                if (autoCheck.isChecked) {
+                    autoProfileDetectionEnabled = true
+                    chartProfileSettings.edit().putBoolean("auto_profile_detection", true).apply()
+                    maybeApplyDetectedProfile()
+                    if (detectedAsset.isBlank()) updateStatus("Автоопределение включено. Ожидаем распознавание актива.")
+                } else {
+                    val selected = field.text.toString().trim()
+                    if (selected.length < 3) {
+                        field.error = "Укажи актив и таймфрейм"
+                        return@setOnClickListener
+                    }
+                    autoProfileDetectionEnabled = false
+                    chartProfileSettings.edit().putBoolean("auto_profile_detection", false).apply()
+                    if (selected != activeChartProfile) switchChartProfile(selected)
+                    updateStatus("Ручной профиль закреплён: $activeChartProfile")
                 }
-                if (selected != activeChartProfile) switchChartProfile(selected)
+                updateChartProfileButton()
                 dialog.dismiss()
             }
         }
