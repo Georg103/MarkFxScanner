@@ -31,8 +31,11 @@ object MarketRegimeAnalyzer {
         val avgRange = ranges.average().coerceAtLeast(1e-12)
         val lastRangeRatio = ranges.last() / avgRange
         val direction = closes.last() - closes.first()
+        // On very short candles, normal noise often produces efficiency below 0.20.
+        // Confirm a range only when movement is extremely inefficient AND candle flow is balanced.
+        val balancedCandleFlow = abs(bullish - bearish) <= 0.20
         val regime = when {
-            efficiency <= 0.20 -> Regime.RANGE
+            efficiency <= 0.12 && balancedCandleFlow -> Regime.RANGE
             efficiency >= 0.38 && direction > 0.0 && bullish >= 0.50 -> Regime.TREND_UP
             efficiency >= 0.38 && direction < 0.0 && bearish >= 0.50 -> Regime.TREND_DOWN
             else -> Regime.TRANSITION
