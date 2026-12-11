@@ -78,7 +78,7 @@ class SignalOutcomeAudit(private val capacity: Int = 500) {
     @Synchronized
     fun restore(saved: List<Entry>, savedPending: Pending?) {
         entries.clear()
-        saved.asSequence().filter {
+        saved.toList().asSequence().filter {
             it.boundaryId > 0L && it.timestampMillis > 0L &&
                 it.exitBoundaryId == it.boundaryId + 1L &&
                 it.exitTimestampMillis > it.timestampMillis &&
