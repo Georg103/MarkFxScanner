@@ -1,0 +1,54 @@
+package com.markfx.scanner
+
+/**
+ * Heuristic agreement score for diagnostics only.
+ * It is NOT a win probability and never changes the scanner's BUY/SELL state.
+ */
+object SignalQualityAssessment {
+    data class Result(
+        val score: Int?,
+        val label: String,
+        val details: List<String>
+    )
+
+    fun evaluate(
+        report: SignalExplanation.Report,
+        prediction: MarketAiModel.Prediction
+    ): Result {
+        val direction = when {
+            report.headline.startsWith("BUY:") -> SignalPresentation.Direction.BUY
+            report.headline.startsWith("SELL:") -> SignalPresentation.Direction.SELL
+            else -> SignalPresentation.Direction.NONE
+        }
+        if (direction == SignalPresentation.Direction.NONE) {
+            return Result(null, "НЕТ НАПРАВЛЕННОГО СИГНАЛА", listOf("Оценка качества не рассчитывается без BUY/SELL"))
+        }
+        val total = report.supportingFactors.size + report.opposingFactors.size
+        val technicalAgreement = if (total == 0) 0.5 else
+            report.supportingFactors.size.toDouble() / total
+        val details = mutableListOf(
+            "Технические факторы: ${report.supportingFactors.size} за • ${report.opposingFactors.size} против"
+        )
+        var score = technicalAgreement * 70.0
+        if (prediction.ready) {
+            val aiUp = prediction.probabilityUp ?: 0.5
+            val aiDirection = if (aiUp >= 0.5) SignalPresentation.Direction.BUY else SignalPresentation.Direction.SELL
+            val aligned = aiDirection == direction
+            val aiStrength = (kotlin.math.abs(aiUp - 0.5) * 2.0).coerceIn(0.0, 1.0)
+            score += if (aligned) 30.0 * aiStrength else 30.0 * (1.0 - aiStrength)
+            details.add(
+                "ML: ${if (aligned) "согласен" else "расходится"} с сигналом • оценка направления ${"%.1f".format(java.util.Locale.US, maxOf(aiUp, 1.0 - aiUp) * 100)}%"
+            )
+        } else {
+            score += 15.0
+            details.add("ML пока не прошёл проверку — итоговый балл учитывает только технические факторы")
+        }
+        val bounded = score.toInt().coerceIn(0, 100)
+        val label = when {
+            bounded >= 75 -> "ФАКТОРЫ ХОРОШО СОГЛАСОВАНЫ"
+            bounded >= 55 -> "УМЕРЕННАЯ СОГЛАСОВАННОСТЬ"
+            else -> "СЛАБАЯ СОГЛАСОВАННОСТЬ"
+        }
+        return Result(bounded, label, details)
+    }
+}
