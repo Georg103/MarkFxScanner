@@ -84,7 +84,7 @@ class SignalOutcomeAudit(private val capacity: Int = 500) {
                 it.exitTimestampMillis > it.timestampMillis &&
                 it.entryClose.isFinite() && it.entryClose > 0.0 &&
                 it.exitClose.isFinite() && it.exitClose > 0.0
-        }.sortedBy { it.timestampMillis }.takeLast(capacity).forEach { entries.addLast(it) }
+        }.sortedBy { it.timestampMillis }.toList().takeLast(capacity).forEach { entries.addLast(it) }
         pending = savedPending?.takeIf {
             it.boundaryId > 0L && it.timestampMillis > 0L &&
                 it.entryClose.isFinite() && it.entryClose > 0.0
