@@ -105,6 +105,7 @@ class ScannerService : Service() {
     private fun journalPreferences() = getSharedPreferences("signal_journal_${profileStorageKey(activeChartProfile)}", MODE_PRIVATE)
     private val chartProfileSettings by lazy { getSharedPreferences("chart_profile_settings", MODE_PRIVATE) }
     private val signalJournal = mutableListOf<SignalJournal.Entry>()
+    private val signalOutcomeAudit = SignalOutcomeAudit(capacity = 500)
     @Volatile private var candleBoundaryCount = 0
     @Volatile private var rejectedCloseCount = 0
     @Volatile private var lastCloseDecision = "ожидаем первое закрытие"
@@ -144,6 +145,7 @@ class ScannerService : Service() {
         projection = manager.getMediaProjection(resultCode, data)
         activeChartProfile = chartProfileSettings.getString("active_profile", "По умолчанию — S10") ?: "По умолчанию — S10"
         loadSignalJournal()
+        loadSignalOutcomeAudit()
         loadClosedCandleHistory()
         loadMarketTrainingDataset()
         showOverlay()
@@ -663,7 +665,9 @@ class ScannerService : Service() {
                             )
                         persistClosedCandleHistory()
                         if (acceptedClose) {
-                            closeAtTimerRead.candle?.close?.let {
+                            closeAtTimerRead.candle?.close?.let { close ->
+                                signalOutcomeAudit.resolveAtClose(candleBoundaryCount.toLong(), System.currentTimeMillis(), close)
+                                persistSignalOutcomeAudit()
                                 candleCloseHistory.record(candleBoundaryCount.toLong(), it)
                                 val featureSnapshot = MarketFeatureExtractor.extract(closedCandleHistory.snapshot())
                                 marketTrainingDataset.observeAcceptedClose(
@@ -720,6 +724,15 @@ class ScannerService : Service() {
                                 }
                             )
                         )
+                        if (acceptedClose && journalDirection != SignalJournal.Direction.NONE) {
+                            val direction = if (journalDirection == SignalJournal.Direction.BUY) SignalOutcomeAudit.Direction.BUY else SignalOutcomeAudit.Direction.SELL
+                            closeAtTimerRead.candle?.close?.let { close ->
+                                signalOutcomeAudit.recordSignal(
+                                    SignalOutcomeAudit.Pending(candleBoundaryCount.toLong(), System.currentTimeMillis(), direction, close, boundaryState.explanation)
+                                )
+                                persistSignalOutcomeAudit()
+                            }
+                        }
                         // Не стираем кандидат, распознанный уже после кадра OCR.
                         if (latestStableSnapshot.frame <= timerReadFrame) {
                             latestStableSnapshot = StableCloseSnapshot(null, 0, timerReadFrame, false, priceScaleReadFrame, activeChartTimeframe)
@@ -1093,6 +1106,55 @@ class ScannerService : Service() {
         return "${last.direction.name} в $time"
     }
 
+    private fun signalOutcomePreferences() =
+        getSharedPreferences("signal_outcome_audit_${profileStorageKey(activeChartProfile)}", MODE_PRIVATE)
+
+    private fun loadSignalOutcomeAudit() {
+        val restored = mutableListOf<SignalOutcomeAudit.Entry>()
+        var pending: SignalOutcomeAudit.Pending? = null
+        runCatching {
+            val array = JSONArray(signalOutcomePreferences().getString("entries", "[]") ?: "[]")
+            for (i in 0 until array.length()) {
+                val item = array.getJSONObject(i)
+                restored.add(SignalOutcomeAudit.Entry(
+                    item.optLong("boundaryId"), item.optLong("timestampMillis"),
+                    SignalOutcomeAudit.Direction.valueOf(item.getString("direction")),
+                    item.optDouble("entryClose", Double.NaN), item.optLong("exitBoundaryId"),
+                    item.optLong("exitTimestampMillis"), item.optDouble("exitClose", Double.NaN),
+                    SignalOutcomeAudit.Outcome.valueOf(item.getString("outcome")), item.optString("reason", "")
+                ))
+            }
+            signalOutcomePreferences().getString("pending", null)?.takeIf { it.isNotBlank() }?.let { raw ->
+                val item = JSONObject(raw)
+                pending = SignalOutcomeAudit.Pending(
+                    item.optLong("boundaryId"), item.optLong("timestampMillis"),
+                    SignalOutcomeAudit.Direction.valueOf(item.getString("direction")),
+                    item.optDouble("entryClose", Double.NaN), item.optString("reason", "")
+                )
+            }
+        }.onFailure { restored.clear(); pending = null }
+        signalOutcomeAudit.restore(restored, pending)
+    }
+
+    private fun persistSignalOutcomeAudit() {
+        val array = JSONArray()
+        signalOutcomeAudit.snapshot().forEach { entry ->
+            array.put(JSONObject().apply {
+                put("boundaryId", entry.boundaryId); put("timestampMillis", entry.timestampMillis)
+                put("direction", entry.direction.name); put("entryClose", entry.entryClose)
+                put("exitBoundaryId", entry.exitBoundaryId); put("exitTimestampMillis", entry.exitTimestampMillis)
+                put("exitClose", entry.exitClose); put("outcome", entry.outcome.name); put("reason", entry.reason)
+            })
+        }
+        val pending = signalOutcomeAudit.pendingSnapshot()?.let { item ->
+            JSONObject().apply {
+                put("boundaryId", item.boundaryId); put("timestampMillis", item.timestampMillis)
+                put("direction", item.direction.name); put("entryClose", item.entryClose); put("reason", item.reason)
+            }.toString()
+        }
+        signalOutcomePreferences().edit().putString("entries", array.toString()).putString("pending", pending).apply()
+    }
+
     private fun loadSignalJournal() {
         signalJournal.clear()
         val raw = journalPreferences().getString("entries", "[]") ?: "[]"
@@ -1131,10 +1193,20 @@ class ScannerService : Service() {
         val recent = signalJournal.takeLast(8).asReversed().joinToString("\n") { entry ->
             "${formatter.format(Date(entry.timestampMillis))} • ${entry.direction.name} • ${entry.reason}"
         }
+        val buy = signalOutcomeAudit.stats(SignalOutcomeAudit.Direction.BUY)
+        val sell = signalOutcomeAudit.stats(SignalOutcomeAudit.Direction.SELL)
+        val all = signalOutcomeAudit.stats()
+        fun line(label: String, stats: SignalOutcomeAudit.Stats): String {
+            val rate = stats.winRate?.let { "${"%.1f".format(Locale.US, it * 100)}%" } ?: "—"
+            return "$label: ${stats.wins} WIN • ${stats.losses} LOSS • ${stats.draws} DRAW • точность $rate"
+        }
         return "ЖУРНАЛ СИГНАЛОВ\n" +
             "Всего записей: ${summary.total}\n" +
             "BUY: ${summary.buys} • SELL: ${summary.sells} • НЕТ СИГНАЛА: ${summary.noSignals}\n" +
-            "Это журнал состояний сканера, не статистика прибыльности.\n" +
+            "ОЦЕНКА ПО СЛЕДУЮЩЕЙ СВЕЧЕ (НЕ результат брокерской сделки)\n" +
+            line("BUY", buy) + "\n" + line("SELL", sell) + "\n" + line("ВСЕ", all) + "\n" +
+            "Экспирация, спред и выплата не учитываются.\n" +
+            (if (signalOutcomeAudit.pendingSnapshot() != null) "Ожидает следующего закрытия для оценки.\n" else "") +
             (if (recent.isBlank()) "Пока нет записей." else "Последние события:\n$recent")
     }
 
