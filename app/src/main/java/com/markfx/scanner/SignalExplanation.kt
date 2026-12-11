@@ -12,7 +12,11 @@ object SignalExplanation {
         val isActionable: Boolean
     )
 
-    fun from(\n        result: TechnicalAnalysis.Result?,\n        hasValidatedCloseHistory: Boolean,\n        regime: MarketRegimeAnalyzer.Assessment? = null\n    ): Report {
+    fun from(
+        result: TechnicalAnalysis.Result?,
+        hasValidatedCloseHistory: Boolean,
+        regime: MarketRegimeAnalyzer.Assessment? = null
+    ): Report {
         if (!hasValidatedCloseHistory || result == null ||
             result.rsi14 == null || result.ema9 == null || result.ema21 == null ||
             result.macd == null || result.macdSignal == null
