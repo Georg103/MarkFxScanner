@@ -116,12 +116,14 @@ class ScannerService : Service() {
 
     /** Пересчёт сигнала только после подтверждённого закрытия или загрузки профиля. */
     private fun refreshClosedSignalSnapshot() {
-        val closes = closedCandleHistory.closes()
-        val regime = MarketRegimeAnalyzer.analyze(closedCandleHistory.snapshot())
+        val entries = closedCandleHistory.snapshot()
+        val closes = entries.map { it.candle.close }
+        val regime = MarketRegimeAnalyzer.analyze(entries)
         val report = SignalExplanation.from(
             TechnicalAnalysis.analyze(closes),
             hasValidatedCloseHistory = closes.size >= 35,
-            regime = regime
+            regime = regime,
+            candleEntries = entries
         )
         val state = SignalPresentation.create(
             report,
