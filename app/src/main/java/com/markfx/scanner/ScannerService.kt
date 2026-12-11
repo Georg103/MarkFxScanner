@@ -1070,6 +1070,11 @@ class ScannerService : Service() {
             marketTrainingDataset.snapshot(),
             if (marketFeatures.ready) marketFeatures.features.toList() else emptyList()
         )
+        val quality = SignalQualityAssessment.evaluate(report, aiPrediction)
+        val qualityLines = listOf(
+            "ОЦЕНКА СОГЛАСОВАННОСТИ (не вероятность выигрыша)",
+            quality.score?.let { "${quality.label}: $it/100" } ?: quality.label
+        ) + quality.details
         val aiLines = if (aiPrediction.ready) {
             listOf(
                 "ЛОКАЛЬНЫЙ ИИ (экспериментальная оценка, не меняет сигнал)",
@@ -1091,7 +1096,7 @@ class ScannerService : Service() {
             "Последнее принятое закрытие: №${lastClose.boundaryId} • close ${"%.6f".format(lastClose.candle.close)} • стабильных кадров: ${lastClose.stableFrames}"
         }
         val externalLines = externalQuoteLines(lastClose)
-        val text = (lines + listOf("График: $activeChartProfile") + indicatorLines + featureLines + aiLines + closeInfo + externalLines).joinToString("\n")
+        val text = (lines + listOf("График: $activeChartProfile") + indicatorLines + featureLines + aiLines + qualityLines + closeInfo + externalLines).joinToString("\n")
         explanationTextView?.post {
             if (explanationTextView?.text?.toString() != text) {
                 explanationTextView?.text = text
