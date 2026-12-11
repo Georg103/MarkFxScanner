@@ -761,14 +761,13 @@ class ScannerService : Service() {
                 captureHandler?.post {
                     assetOcrRunning = false
                     if (asset == null) {
-                        lastAssetCandidate = ""
-                        stableAssetReads = 0
+                        // Один неудачный OCR-кадр не означает смену актива.
                     } else {
                         if (asset == lastAssetCandidate) stableAssetReads++ else {
                             lastAssetCandidate = asset
                             stableAssetReads = 1
                         }
-                        if (stableAssetReads >= 2 && detectedAsset != asset) {
+                        if (stableAssetReads >= 3 && detectedAsset != asset) {
                             detectedAsset = asset
                             maybeApplyDetectedProfile()
                         }
@@ -887,6 +886,7 @@ class ScannerService : Service() {
         val asset = detectedAsset
         val timeframe = activeChartTimeframe
         if (asset.isBlank() || timeframe.isBlank()) return
+        if (stableAssetReads < 3 || lastAssetCandidate != asset) return
         val detectedProfile = "$asset — $timeframe"
         if (activeChartProfile != detectedProfile) {
             switchChartProfile(detectedProfile)
