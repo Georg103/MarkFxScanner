@@ -668,13 +668,13 @@ class ScannerService : Service() {
                             closeAtTimerRead.candle?.close?.let { close ->
                                 signalOutcomeAudit.resolveAtClose(candleBoundaryCount.toLong(), System.currentTimeMillis(), close)
                                 persistSignalOutcomeAudit()
-                                candleCloseHistory.record(candleBoundaryCount.toLong(), it)
+                                candleCloseHistory.record(candleBoundaryCount.toLong(), close)
                                 val featureSnapshot = MarketFeatureExtractor.extract(closedCandleHistory.snapshot())
                                 marketTrainingDataset.observeAcceptedClose(
                                     profile = activeChartProfile,
                                     boundaryId = candleBoundaryCount.toLong(),
                                     timestampMillis = System.currentTimeMillis(),
-                                    close = it,
+                                    close = close,
                                     features = if (featureSnapshot.ready) featureSnapshot.features.toList() else emptyList()
                                 )
                                 persistMarketTrainingDataset()
