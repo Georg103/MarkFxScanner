@@ -525,11 +525,16 @@ class ScannerService : Service() {
             refreshClosedSignalSnapshot()
         }
         val signalEntries = closedCandleHistory.snapshot()
+        val regimeAssessment = MarketRegimeAnalyzer.analyze(signalEntries)
+        val ohlcAssessment = OhlcSignalFilter.assess(
+            signalEntries,
+            indicators?.signal ?: TechnicalAnalysis.Signal.NONE
+        )
         val signalReport = cachedClosedSignalReport
             ?: SignalExplanation.from(
                 indicators,
                 hasValidatedCloseHistory = validatedCloses.size >= 35,
-                regime = MarketRegimeAnalyzer.analyze(signalEntries),
+                regime = regimeAssessment,
                 candleEntries = signalEntries
             )
         val signalState = cachedClosedSignalState
@@ -596,6 +601,12 @@ class ScannerService : Service() {
             "Разброс тел: ${vision.bodyHeightSpread}\\n" +
             "Статус подсказки: ${signalState.headline}\\n" +
             "Причина: ${signalState.explanation}\\n" +
+            "ДИАГНОСТИКА СИГНАЛА (по закрытым свечам):\\n" +
+            "Кандидат индикаторов: ${indicators?.signal ?: "нет данных"}\\n" +
+            "Режим рынка: ${regimeAssessment.regime} — ${regimeAssessment.explanation}\\n" +
+            "Свечной фильтр: ${if (ohlcAssessment.blocked) "БЛОКИРУЕТ" else "не блокирует"} — ${ohlcAssessment.explanation}\\n" +
+            "Факторы за: ${signalReport.supportingFactors.joinToString("; ").ifBlank { "нет" }}\\n" +
+            "Факторы против: ${signalReport.opposingFactors.joinToString("; ").ifBlank { "нет" }}\\n" +
             "График: $activeChartTimeframe / свеча\\n" +
             "Фильтр: цвет + геометрия + непрерывность; тени оцениваются отдельно\\n" +
             "ВНИМАНИЕ: найденные объекты — кандидаты, не подтверждённые свечи\\n" +
