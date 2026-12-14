@@ -45,4 +45,47 @@ class SignalExplanationTest {
         assertFalse(report.isActionable)
         assertTrue(report.headline.startsWith("НЕТ СИГНАЛА"))
     }
+    @Test
+    fun transitionRegimeAndInsufficientOhlcDoNotSuppressValidIndicatorSignal() {
+        val transition = MarketRegimeAnalyzer.Assessment(
+            regime = MarketRegimeAnalyzer.Regime.TRANSITION,
+            efficiency = 0.25,
+            bullishRatio = 0.45,
+            bearishRatio = 0.45,
+            averageRangeRatio = 1.0,
+            explanation = "Переходный режим"
+        )
+
+        val report = SignalExplanation.from(
+            bullishResult(),
+            hasValidatedCloseHistory = true,
+            regime = transition,
+            candleEntries = emptyList()
+        )
+
+        assertTrue(report.isActionable)
+        assertTrue(report.headline.startsWith("BUY:"))
+    }
+
+    @Test
+    fun confirmedRangeStillBlocksDirectionalSignal() {
+        val range = MarketRegimeAnalyzer.Assessment(
+            regime = MarketRegimeAnalyzer.Regime.RANGE,
+            efficiency = 0.08,
+            bullishRatio = 0.45,
+            bearishRatio = 0.45,
+            averageRangeRatio = 1.0,
+            explanation = "Боковое движение"
+        )
+
+        val report = SignalExplanation.from(
+            bullishResult(),
+            hasValidatedCloseHistory = true,
+            regime = range
+        )
+
+        assertFalse(report.isActionable)
+        assertTrue(report.headline.contains("фильтр рыночного режима"))
+    }
+
 }
