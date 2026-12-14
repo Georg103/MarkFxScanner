@@ -524,8 +524,14 @@ class ScannerService : Service() {
         if (cachedClosedSignalReport == null || cachedClosedSignalState == null) {
             refreshClosedSignalSnapshot()
         }
+        val signalEntries = closedCandleHistory.snapshot()
         val signalReport = cachedClosedSignalReport
-            ?: SignalExplanation.from(indicators, validatedCloses.size >= 35)
+            ?: SignalExplanation.from(
+                indicators,
+                hasValidatedCloseHistory = validatedCloses.size >= 35,
+                regime = MarketRegimeAnalyzer.analyze(signalEntries),
+                candleEntries = signalEntries
+            )
         val signalState = cachedClosedSignalState
             ?: SignalPresentation.create(
                 signalReport,
@@ -704,7 +710,12 @@ class ScannerService : Service() {
                         refreshClosedSignalSnapshot()
                         val boundaryState = cachedClosedSignalState
                             ?: SignalPresentation.create(
-                                SignalExplanation.from(boundaryIndicators, boundaryCloses.size >= 35),
+                                SignalExplanation.from(
+                                    boundaryIndicators,
+                                    hasValidatedCloseHistory = boundaryCloses.size >= 35,
+                                    regime = MarketRegimeAnalyzer.analyze(closedCandleHistory.snapshot()),
+                                    candleEntries = closedCandleHistory.snapshot()
+                                ),
                                 boundaryCloses.size >= 35,
                                 candleBoundaryCount.toLong(),
                                 timerReadFrame,
