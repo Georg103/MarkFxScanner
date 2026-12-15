@@ -1322,7 +1322,7 @@ class ScannerService : Service() {
         val manualAll = ManualTradeJournal.summarize(manualTradeJournal)
         fun manualLine(label: String, stats: ManualTradeJournal.Stats): String {
             val rate = stats.winRate?.let { "${"%.1f".format(Locale.US, it * 100)}%" } ?: "—"
-            return "$label: ${stats.wins} WIN • ${stats.losses} LOSS • ${stats.draws} DRAW • WIN rate $rate"
+            return "$label: ${stats.wins} WIN • ${stats.losses} LOSS • ${stats.draws} DRAW • WIN rate $rate (${stats.decisiveTotal} сделок без DRAW)"
         }
         fun line(label: String, stats: SignalOutcomeAudit.Stats): String {
             val rate = stats.winRate?.let { "${"%.1f".format(Locale.US, it * 100)}%" } ?: "—"
