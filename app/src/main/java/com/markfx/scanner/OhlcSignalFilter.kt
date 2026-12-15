@@ -62,6 +62,21 @@ object OhlcSignalFilter {
             )
         }
 
+        // Две сильные встречные свечи после направленного импульса — ранний признак смены структуры.
+        val priorFive = candles.takeLast(5)
+        val impulseBeforeReversal = priorFive.take(3).all { candleDirection(it) == expectedDirection } &&
+            priorFive.take(3).sumOf { abs(it.close - it.open) } >= averageRange * 1.8
+        val reversalPair = priorFive.takeLast(2).all { candleDirection(it) == -expectedDirection } &&
+            priorFive.takeLast(2).sumOf { abs(it.close - it.open) } >= averageRange * 0.7
+        if (impulseBeforeReversal && reversalPair) {
+            return Assessment(
+                false,
+                "Две закрытые свечи против прежнего импульса могут указывать на разворот",
+                emptyList(),
+                listOf("Риск смены направления: прежний импульс пока не подтверждает продолжение")
+            )
+        }
+
         // Мягкое предупреждение о возможном откате/развороте:
         // три свечи импульса, затем закрытие последней свечи против импульса.
         // Не блокируем сигнал автоматически — показываем риск в объяснении.
@@ -82,21 +97,6 @@ object OhlcSignalFilter {
                 "После импульса $label появилась встречная свеча — возможен откат или разворот",
                 emptyList(),
                 listOf("Внимание: импульс $label ослаб, последняя свеча закрылась $against; дождись подтверждения")
-            )
-        }
-
-        // Две сильные встречные свечи после направленного импульса — ранний признак смены структуры.
-        val priorFive = candles.takeLast(5)
-        val impulseBeforeReversal = priorFive.take(3).all { candleDirection(it) == expectedDirection } &&
-            priorFive.take(3).sumOf { abs(it.close - it.open) } >= averageRange * 1.8
-        val reversalPair = priorFive.takeLast(2).all { candleDirection(it) == -expectedDirection } &&
-            priorFive.takeLast(2).sumOf { abs(it.close - it.open) } >= averageRange * 0.7
-        if (impulseBeforeReversal && reversalPair) {
-            return Assessment(
-                false,
-                "Две закрытые свечи против прежнего импульса могут указывать на разворот",
-                emptyList(),
-                listOf("Риск смены направления: прежний импульс пока не подтверждает продолжение")
             )
         }
 
