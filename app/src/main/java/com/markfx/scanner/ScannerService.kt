@@ -715,10 +715,17 @@ class ScannerService : Service() {
                                 else -> "отклонено: OHLC не прошёл числовую проверку"
                             }
                         }
-                        val boundaryCloses = closedCandleHistory.closes()
+                        val boundaryEntries = closedCandleHistory.snapshot()
+                        val boundaryCloses = boundaryEntries.map { it.candle.close }
                         val boundaryIndicators = TechnicalAnalysis.analyze(boundaryCloses)
+                        val boundaryRegime = MarketRegimeAnalyzer.analyze(boundaryEntries)
+                        val boundaryOhlc = OhlcSignalFilter.assess(
+                            boundaryEntries,
+                            boundaryIndicators?.signal ?: TechnicalAnalysis.Signal.NONE
+                        )
                         // Публикуем новую оценку только после перехода к новой свече.
                         refreshClosedSignalSnapshot()
+                        val boundaryReport = cachedClosedSignalReport
                         val boundaryState = cachedClosedSignalState
                             ?: SignalPresentation.create(
                                 SignalExplanation.from(
@@ -750,7 +757,7 @@ class ScannerService : Service() {
                                     timerReadFrame - closeAtTimerRead.frame !in 0..18 -> "кандидат OHLC устарел"
                                     !lifecycleDecision.accepted -> lifecycleDecision.reason
                                     else -> "OHLC не прошёл числовую проверку"
-                                }
+                                } + "; индикаторы: ${boundaryIndicators?.signal ?: "нет данных"}; режим: ${boundaryRegime.regime}; свечной фильтр: ${boundaryOhlc.explanation}"
                             )
                         )
                         if (acceptedClose && journalDirection != SignalJournal.Direction.NONE) {
