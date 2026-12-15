@@ -58,7 +58,7 @@ class TechnicalAnalysisTest {
         // Two agreeing factors (EMA + RSI) are enough for a regular signal.
         assertEquals(TechnicalAnalysis.Signal.UP, result.signal)
         assertTrue(result.macd!! <= result.macdSignal!!)
-        assertTrue(result.explanation.contains("2 из 3"))
+        assertTrue(result.explanation.contains("из 4 факторов"))
     }
 
     @Test
@@ -75,6 +75,31 @@ class TechnicalAnalysisTest {
         assertEquals(TechnicalAnalysis.Signal.DOWN, result.signal)
         assertTrue(result.macd!! >= result.macdSignal!!)
         assertTrue(result.explanation.contains("2 из 3"))
+    }
+
+
+    @Test
+    fun steadyRecentPriceActionAddsBullishVote() {
+        val closes = mutableListOf(1.10000)
+        repeat(60) { index ->
+            val change = if (index % 2 == 0) 0.00020 else -0.00010
+            closes.add(closes.last() + change)
+        }
+        val result = TechnicalAnalysis.analyze(closes)
+        assertEquals(TechnicalAnalysis.Signal.UP, result.priceActionSignal)
+        assertEquals(TechnicalAnalysis.Signal.UP, result.signal)
+        assertTrue(result.explanation.contains("из 4 факторов"))
+    }
+
+    @Test
+    fun alternatingPriceActionRemainsNeutral() {
+        val closes = mutableListOf(1.10000)
+        repeat(60) { index ->
+            val change = if (index % 2 == 0) 0.00010 else -0.00010
+            closes.add(closes.last() + change)
+        }
+        val result = TechnicalAnalysis.analyze(closes)
+        assertEquals(TechnicalAnalysis.Signal.NONE, result.priceActionSignal)
     }
 
 }
