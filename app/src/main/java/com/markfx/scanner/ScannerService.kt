@@ -1295,8 +1295,9 @@ class ScannerService : Service() {
             return
         }
         val entry = ManualTradeJournal.Entry(lastSignal.boundaryId, System.currentTimeMillis(), lastSignal.direction, outcome)
+        val updated = ManualTradeJournal.append(manualTradeJournal, entry)
         manualTradeJournal.clear()
-        manualTradeJournal.addAll(ManualTradeJournal.append(manualTradeJournal, entry))
+        manualTradeJournal.addAll(updated)
         val array = JSONArray()
         manualTradeJournal.forEach { item -> array.put(JSONObject().apply {
             put("signalBoundaryId", item.signalBoundaryId); put("timestampMillis", item.timestampMillis)
