@@ -32,9 +32,11 @@ object PriceScaleReader {
         }
         // Ценовые подписи расположены у правого края самого графика,
         // непосредственно слева от вертикальной шкалы настроения/сделки.
-        // Для текущего портретного макета это примерно X=69–76% кадра на портретном макете Pocket Option.
-        val left = (width * 0.69f).toInt().coerceIn(0, width - 1)
-        val right = (width * 0.76f).toInt().coerceIn(left + 1, width)
+        // На актуальном портретном макете Pocket Option подписи цены находятся
+        // левее правой шкалы сделок, примерно в диапазоне X=64–72%.
+        // Старый диапазон 69–76% обрезал начало цифр на узких экранах POCO.
+        val left = (width * 0.64f).toInt().coerceIn(0, width - 1)
+        val right = (width * 0.72f).toInt().coerceIn(left + 1, width)
         val top = (height * 0.18f).toInt().coerceIn(0, height - 1)
         val bottom = (height * 0.78f).toInt().coerceIn(top + 1, height)
         val cropWidth = right - left
