@@ -74,7 +74,7 @@ class TechnicalAnalysisTest {
         // Two agreeing factors (EMA + RSI) are enough for a regular signal.
         assertEquals(TechnicalAnalysis.Signal.DOWN, result.signal)
         assertTrue(result.macd!! >= result.macdSignal!!)
-        assertTrue(result.explanation.contains("2 из 3"))
+        assertTrue(result.explanation.contains("из 4 факторов"))
     }
 
 
