@@ -82,7 +82,7 @@ class TechnicalAnalysisTest {
     fun steadyRecentPriceActionAddsBullishVote() {
         val closes = mutableListOf(1.10000)
         repeat(60) { index ->
-            val change = if (index % 2 == 0) 0.00020 else -0.00010
+            val change = if (index % 5 < 3) 0.00020 else -0.00010
             closes.add(closes.last() + change)
         }
         val result = TechnicalAnalysis.analyze(closes)
