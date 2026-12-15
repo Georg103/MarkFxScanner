@@ -13,7 +13,9 @@ object ManualTradeJournal {
 
     data class Stats(val wins: Int, val losses: Int, val draws: Int) {
         val total: Int get() = wins + losses + draws
-        val winRate: Double? get() = if (total == 0) null else wins.toDouble() / total
+        val decisiveTotal: Int get() = wins + losses
+        // Ничья не является ни победой, ни поражением и не должна занижать win rate.
+        val winRate: Double? get() = if (decisiveTotal == 0) null else wins.toDouble() / decisiveTotal
     }
 
     fun append(entries: List<Entry>, next: Entry, maxEntries: Int = 500): List<Entry> {
