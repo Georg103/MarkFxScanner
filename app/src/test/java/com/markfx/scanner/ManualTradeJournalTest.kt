@@ -49,6 +49,6 @@ class ManualTradeJournalTest {
         val result = ManualTradeJournal.append(listOf(first), second)
 
         assertEquals(listOf(first, second), result)
-        assertEquals(listOf(first), ManualTradeJournal.append(result, first))
+        assertEquals(result, ManualTradeJournal.append(result, first))
     }
 }
