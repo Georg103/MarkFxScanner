@@ -99,8 +99,8 @@ object TechnicalAnalysis {
         val upSteps = changes.count { it > 0.0 }
         val downSteps = changes.count { it < 0.0 }
         return when {
-            net > 0.0 && upSteps >= 3 && efficiency >= 0.25 -> Signal.UP
-            net < 0.0 && downSteps >= 3 && efficiency >= 0.25 -> Signal.DOWN
+            net > 0.0 && upSteps >= 3 && efficiency >= 0.12 -> Signal.UP
+            net < 0.0 && downSteps >= 3 && efficiency >= 0.12 -> Signal.DOWN
             else -> Signal.NONE
         }
     }
