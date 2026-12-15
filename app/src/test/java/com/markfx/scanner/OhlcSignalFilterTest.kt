@@ -53,7 +53,7 @@ class OhlcSignalFilterTest {
             entry(1, 1.0000, 1.0003, 0.9999, 1.0002),
             entry(2, 1.0002, 1.0006, 1.0001, 1.0005),
             entry(3, 1.0005, 1.0010, 1.0004, 1.0009),
-            entry(4, 1.0009, 1.0010, 1.0008, 1.0008),
+            entry(4, 1.0008, 1.0010, 1.0007, 1.0009),
             entry(5, 1.0008, 1.0009, 1.0002, 1.0003)
         )
         val result = OhlcSignalFilter.assess(candles, TechnicalAnalysis.Signal.UP)
