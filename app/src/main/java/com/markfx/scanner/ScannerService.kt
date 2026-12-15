@@ -55,6 +55,7 @@ class ScannerService : Service() {
     private var explanationTextView: TextView? = null
     private var explanationScrollView: ScrollView? = null
     private var journalScrollView: ScrollView? = null
+    private var journalSummaryText: TextView? = null
     private var detailsScrollView: ScrollView? = null
     private var chartProfileButton: Button? = null
     @Volatile private var activeChartProfile = "По умолчанию — S10"
@@ -105,8 +106,10 @@ class ScannerService : Service() {
     @Volatile private var candleTimerRunning = false
     private val candleBoundaryTracker = CandleBoundaryTracker()
     private fun journalPreferences() = getSharedPreferences("signal_journal_${profileStorageKey(activeChartProfile)}", MODE_PRIVATE)
+    private fun manualTradePreferences() = getSharedPreferences("manual_trade_journal_${profileStorageKey(activeChartProfile)}", MODE_PRIVATE)
     private val chartProfileSettings by lazy { getSharedPreferences("chart_profile_settings", MODE_PRIVATE) }
     private val signalJournal = mutableListOf<SignalJournal.Entry>()
+    private val manualTradeJournal = mutableListOf<ManualTradeJournal.Entry>()
     private val signalOutcomeAudit = SignalOutcomeAudit(capacity = 500)
     @Volatile private var candleBoundaryCount = 0
     @Volatile private var rejectedCloseCount = 0
@@ -152,6 +155,7 @@ class ScannerService : Service() {
         activeChartProfile = chartProfileSettings.getString("active_profile", "По умолчанию — S10") ?: "По умолчанию — S10"
         autoProfileDetectionEnabled = chartProfileSettings.getBoolean("auto_profile_detection", true)
         loadSignalJournal()
+        loadManualTradeJournal()
         loadSignalOutcomeAudit()
         loadClosedCandleHistory()
         loadMarketTrainingDataset()
@@ -335,6 +339,19 @@ class ScannerService : Service() {
             setBackgroundColor(Color.rgb(18, 34, 43))
             addView(journalText, ViewGroup.LayoutParams(-1, -2))
         }
+        journalSummaryText = journalText
+        val manualResultRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            val outcomes = listOf("WIN" to ManualTradeJournal.Outcome.WIN, "LOSS" to ManualTradeJournal.Outcome.LOSS, "DRAW" to ManualTradeJournal.Outcome.DRAW)
+            outcomes.forEach { (label, outcome) ->
+                addView(Button(this@ScannerService).apply {
+                    text = label
+                    textSize = 10f
+                    setOnClickListener { recordManualTradeOutcome(outcome) }
+                }, LinearLayout.LayoutParams(0, -2, 1f))
+            }
+        }
+        root.addView(manualResultRow)
         root.addView(Button(this).apply {
             text = "СТАТИСТИКА И ЖУРНАЛ"
             textSize = 11f
@@ -1005,6 +1022,7 @@ class ScannerService : Service() {
         priceScaleText = "ожидаем чтение шкалы для нового графика"
         loadClosedCandleHistory()
         loadSignalJournal()
+        loadManualTradeJournal()
         loadMarketTrainingDataset()
         updateChartProfileButton()
         cachedClosedSignalReport = null
@@ -1252,6 +1270,43 @@ class ScannerService : Service() {
         journalPreferences().edit().putString("entries", array.toString()).apply()
     }
 
+    private fun loadManualTradeJournal() {
+        manualTradeJournal.clear()
+        val raw = manualTradePreferences().getString("entries", "[]") ?: "[]"
+        runCatching {
+            val array = JSONArray(raw)
+            for (i in 0 until array.length()) {
+                val item = array.getJSONObject(i)
+                manualTradeJournal.add(ManualTradeJournal.Entry(
+                    item.optLong("signalBoundaryId"), item.optLong("timestampMillis"),
+                    SignalJournal.Direction.valueOf(item.getString("direction")),
+                    ManualTradeJournal.Outcome.valueOf(item.getString("outcome"))
+                ))
+            }
+        }.onFailure { manualTradeJournal.clear() }
+        manualTradeJournal.sortBy { it.timestampMillis }
+    }
+
+    private fun recordManualTradeOutcome(outcome: ManualTradeJournal.Outcome) {
+        val lastSignal = signalJournal.lastOrNull { it.direction == SignalJournal.Direction.BUY || it.direction == SignalJournal.Direction.SELL }
+        if (lastSignal == null) { updateStatus("Нельзя записать результат: ещё нет сигнала BUY или SELL."); return }
+        if (manualTradeJournal.any { it.signalBoundaryId == lastSignal.boundaryId }) {
+            updateStatus("Результат для последнего сигнала уже записан. Дождись следующего BUY/SELL.")
+            return
+        }
+        val entry = ManualTradeJournal.Entry(lastSignal.boundaryId, System.currentTimeMillis(), lastSignal.direction, outcome)
+        manualTradeJournal.clear()
+        manualTradeJournal.addAll(ManualTradeJournal.append(manualTradeJournal, entry))
+        val array = JSONArray()
+        manualTradeJournal.forEach { item -> array.put(JSONObject().apply {
+            put("signalBoundaryId", item.signalBoundaryId); put("timestampMillis", item.timestampMillis)
+            put("direction", item.direction.name); put("outcome", item.outcome.name)
+        }) }
+        manualTradePreferences().edit().putString("entries", array.toString()).apply()
+        journalSummaryText?.text = buildJournalSummary()
+        updateStatus("Результат сохранён: ${entry.direction.name} • ${entry.outcome.name}.")
+    }
+
     private fun buildJournalSummary(): String {
         val summary = SignalJournal.summarize(signalJournal)
         val formatter = SimpleDateFormat("dd.MM HH:mm:ss", Locale.getDefault())
@@ -1261,6 +1316,13 @@ class ScannerService : Service() {
         val buy = signalOutcomeAudit.stats(SignalOutcomeAudit.Direction.BUY)
         val sell = signalOutcomeAudit.stats(SignalOutcomeAudit.Direction.SELL)
         val all = signalOutcomeAudit.stats()
+        val manualBuy = ManualTradeJournal.summarize(manualTradeJournal, SignalJournal.Direction.BUY)
+        val manualSell = ManualTradeJournal.summarize(manualTradeJournal, SignalJournal.Direction.SELL)
+        val manualAll = ManualTradeJournal.summarize(manualTradeJournal)
+        fun manualLine(label: String, stats: ManualTradeJournal.Stats): String {
+            val rate = stats.winRate?.let { "${"%.1f".format(Locale.US, it * 100)}%" } ?: "—"
+            return "$label: ${stats.wins} WIN • ${stats.losses} LOSS • ${stats.draws} DRAW • WIN rate $rate"
+        }
         fun line(label: String, stats: SignalOutcomeAudit.Stats): String {
             val rate = stats.winRate?.let { "${"%.1f".format(Locale.US, it * 100)}%" } ?: "—"
             return "$label: ${stats.wins} WIN • ${stats.losses} LOSS • ${stats.draws} DRAW • точность $rate"
@@ -1271,6 +1333,9 @@ class ScannerService : Service() {
             "ОЦЕНКА ПО СЛЕДУЮЩЕЙ СВЕЧЕ (НЕ результат брокерской сделки)\n" +
             line("BUY", buy) + "\n" + line("SELL", sell) + "\n" + line("ВСЕ", all) + "\n" +
             "Экспирация, спред и выплата не учитываются.\n" +
+            "МОИ РЕАЛЬНЫЕ СДЕЛКИ (результат отмечен вручную)\n" +
+            manualLine("BUY", manualBuy) + "\n" + manualLine("SELL", manualSell) + "\n" + manualLine("ВСЕ", manualAll) + "\n" +
+            "Записей реальных сделок: ${manualAll.total}. Один результат на один сигнал.\n" +
             (if (signalOutcomeAudit.pendingSnapshot() != null) "Ожидает следующего закрытия для оценки.\n" else "") +
             (if (recent.isBlank()) "Пока нет записей." else "Последние события:\n$recent")
     }
