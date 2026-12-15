@@ -18,7 +18,8 @@ object TechnicalAnalysis {
         val macdSignal: Double?,
         val macdHistogram: Double?,
         val signal: Signal,
-        val explanation: String
+        val explanation: String,
+        val priceActionSignal: Signal = Signal.NONE
     )
 
     fun analyze(closes: List<Double>): Result {
@@ -51,17 +52,23 @@ object TechnicalAnalysis {
         val flatTolerance = maxOf(kotlin.math.abs(closes.last()) * 1e-10, 1e-12)
         val isFlatMarket = priceRange <= flatTolerance
 
-        // Не требуем совпадения всех трёх индикаторов: каждый даёт один голос.
-        // RSI 48..52 — нейтральная зона, не подтверждающая ни одно направление.
+        // Четвёртый независимый фактор: последовательность последних пяти изменений цены.
+        // Он голосует только при направленном движении, иначе остаётся нейтральным.
+        val priceActionSignal = assessPriceAction(closes)
+
+        // Индикаторы сохраняют прежний вес: для сигнала по-прежнему достаточно двух
+        // согласованных голосов; price action может добавить подтверждение или возражение.
         val bullishVotes = if (isFlatMarket) 0 else listOf(
             ema9 > ema21,
             macd > macdSignal,
-            rsi != null && rsi > 52.0 && rsi <= 70.0
+            rsi != null && rsi > 52.0 && rsi <= 70.0,
+            priceActionSignal == Signal.UP
         ).count { it }
         val bearishVotes = if (isFlatMarket) 0 else listOf(
             ema9 < ema21,
             macd < macdSignal,
-            rsi != null && rsi >= 30.0 && rsi < 48.0
+            rsi != null && rsi >= 30.0 && rsi < 48.0,
+            priceActionSignal == Signal.DOWN
         ).count { it }
 
         val signal = when {
@@ -70,12 +77,32 @@ object TechnicalAnalysis {
             else -> Signal.NONE
         }
         val explanation = when (signal) {
-            Signal.UP -> "${if (bullishVotes == 3) "СИЛЬНЫЙ" else "ОБЫЧНЫЙ"} BUY: совпали $bullishVotes из 3 факторов (EMA, MACD, RSI)"
-            Signal.DOWN -> "${if (bearishVotes == 3) "СИЛЬНЫЙ" else "ОБЫЧНЫЙ"} SELL: совпали $bearishVotes из 3 факторов (EMA, MACD, RSI)"
-            Signal.NONE -> if (isFlatMarket) "Боковой рынок: заметного движения цены нет, сигнал пропущен" else "Недостаточно согласованных факторов: BUY $bullishVotes/3, SELL $bearishVotes/3; нужно минимум 2"
+            Signal.UP -> "${if (bullishVotes >= 3) "УСИЛЕННЫЙ" else "ОБЫЧНЫЙ"} BUY: совпали $bullishVotes из 4 факторов (EMA, MACD, RSI, движение цены)"
+            Signal.DOWN -> "${if (bearishVotes >= 3) "УСИЛЕННЫЙ" else "ОБЫЧНЫЙ"} SELL: совпали $bearishVotes из 4 факторов (EMA, MACD, RSI, движение цены)"
+            Signal.NONE -> if (isFlatMarket) "Боковой рынок: заметного движения цены нет, сигнал пропущен" else "Недостаточно согласованных факторов: BUY $bullishVotes/4, SELL $bearishVotes/4; нужно минимум 2"
         }
 
-        return Result(rsi, ema9, ema21, macd, macdSignal, histogram, signal, explanation)
+        return Result(rsi, ema9, ema21, macd, macdSignal, histogram, signal, explanation, priceActionSignal)
+    }
+
+    /**
+     * Оценивает пять последних изменений закрытия.
+     * Требует минимум 3 направленных шага и эффективность движения >= 0.25,
+     * чтобы одиночный скачок не считался устойчивой структурой.
+     */
+    private fun assessPriceAction(closes: List<Double>): Signal {
+        if (closes.size < 6) return Signal.NONE
+        val changes = closes.takeLast(6).zipWithNext { a, b -> b - a }
+        val path = changes.sumOf { kotlin.math.abs(it) }.coerceAtLeast(1e-12)
+        val net = changes.sum()
+        val efficiency = kotlin.math.abs(net) / path
+        val upSteps = changes.count { it > 0.0 }
+        val downSteps = changes.count { it < 0.0 }
+        return when {
+            net > 0.0 && upSteps >= 3 && efficiency >= 0.25 -> Signal.UP
+            net < 0.0 && downSteps >= 3 && efficiency >= 0.25 -> Signal.DOWN
+            else -> Signal.NONE
+        }
     }
 
     private fun emaSeries(values: List<Double>, period: Int): List<Double> {
