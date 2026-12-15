@@ -725,7 +725,6 @@ class ScannerService : Service() {
                         )
                         // Публикуем новую оценку только после перехода к новой свече.
                         refreshClosedSignalSnapshot()
-                        val boundaryReport = cachedClosedSignalReport
                         val boundaryState = cachedClosedSignalState
                             ?: SignalPresentation.create(
                                 SignalExplanation.from(
@@ -744,20 +743,23 @@ class ScannerService : Service() {
                             SignalPresentation.Direction.SELL -> SignalJournal.Direction.SELL
                             SignalPresentation.Direction.NONE -> SignalJournal.Direction.NONE
                         }
+                        val closeDecisionReason = if (acceptedClose) boundaryState.explanation else
+                            "Закрытие пропущено: " + when {
+                                closeAtTimerRead.candle == null -> "свеча не распознана на кадре таймера"
+                                closeAtTimerRead.stableFrames < 3 -> "недостаточно стабильных кадров (${closeAtTimerRead.stableFrames}/3)"
+                                !closeAtTimerRead.priceScaleValidated -> "ценовая шкала не подтверждена или устарела"
+                                timerReadFrame - closeAtTimerRead.frame !in 0..18 -> "кандидат OHLC устарел"
+                                !lifecycleDecision.accepted -> lifecycleDecision.reason
+                                else -> "OHLC не прошёл числовую проверку"
+                            }
+                        val signalDiagnostics = "Индикаторы: ${boundaryIndicators?.signal ?: "нет данных"}; " +
+                            "режим: ${boundaryRegime.regime}; свечной фильтр: ${boundaryOhlc.explanation}"
                         recordJournalEntry(
                             SignalJournal.Entry(
                                 candleBoundaryCount.toLong(),
                                 System.currentTimeMillis(),
                                 if (acceptedClose) journalDirection else SignalJournal.Direction.NONE,
-                                if (acceptedClose) boundaryState.explanation else
-                                    "Закрытие пропущено: " + when {
-                                    closeAtTimerRead.candle == null -> "свеча не распознана на кадре таймера"
-                                    closeAtTimerRead.stableFrames < 3 -> "недостаточно стабильных кадров (${closeAtTimerRead.stableFrames}/3)"
-                                    !closeAtTimerRead.priceScaleValidated -> "ценовая шкала не подтверждена или устарела"
-                                    timerReadFrame - closeAtTimerRead.frame !in 0..18 -> "кандидат OHLC устарел"
-                                    !lifecycleDecision.accepted -> lifecycleDecision.reason
-                                    else -> "OHLC не прошёл числовую проверку"
-                                } + "; индикаторы: ${boundaryIndicators?.signal ?: "нет данных"}; режим: ${boundaryRegime.regime}; свечной фильтр: ${boundaryOhlc.explanation}"
+                                "$closeDecisionReason; $signalDiagnostics"
                             )
                         )
                         if (acceptedClose && journalDirection != SignalJournal.Direction.NONE) {
