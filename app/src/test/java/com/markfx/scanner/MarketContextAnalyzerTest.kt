@@ -1,0 +1,43 @@
+package com.markfx.scanner
+
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class MarketContextAnalyzerTest {
+    private fun entries(highs: List<Double>, lows: List<Double>): List<ClosedCandleHistory.Entry> =
+        highs.indices.map { i ->
+            val midpoint = (highs[i] + lows[i]) / 2.0
+            val up = i % 2 == 0
+            val open = if (up) midpoint - 0.1 else midpoint + 0.1
+            val close = if (up) midpoint + 0.1 else midpoint - 0.1
+            ClosedCandleHistory.Entry(
+                i + 1L,
+                OHLCRecognizer.Candle(i, open, highs[i], lows[i], close,
+                    if (up) "бычья" else "медвежья"),
+                3
+            )
+        }
+
+    @Test fun recognizesHigherHighsAndHigherLows() {
+        val high = listOf(10.0, 11.0, 15.0, 12.0, 13.0, 14.0, 16.0, 13.0, 14.0, 15.0, 17.0, 16.0)
+        val low = listOf(8.0, 7.0, 9.0, 6.0, 8.0, 9.0, 10.0, 7.0, 9.0, 10.0, 11.0, 10.0)
+        val result = MarketContextAnalyzer.analyze(entries(high, low), TechnicalAnalysis.Signal.UP)
+        assertTrue(result.structure.contains("ВОСХОДЯЩАЯ"))
+        assertTrue(result.supportingFactors.any { it.contains("HH/HL") })
+    }
+
+    @Test fun recognizesLowerHighsAndLowerLows() {
+        val high = listOf(17.0, 16.0, 15.0, 16.0, 14.0, 15.0, 13.0, 14.0, 12.0, 13.0, 11.0, 12.0)
+        val low = listOf(15.0, 14.0, 12.0, 14.0, 11.0, 13.0, 10.0, 12.0, 9.0, 11.0, 8.0, 10.0)
+        val result = MarketContextAnalyzer.analyze(entries(high, low), TechnicalAnalysis.Signal.DOWN)
+        assertTrue(result.structure.contains("НИСХОДЯЩАЯ"))
+        assertTrue(result.supportingFactors.any { it.contains("LH/LL") })
+    }
+
+    @Test fun insufficientHistoryDoesNotCreateDirectionalEvidence() {
+        val result = MarketContextAnalyzer.analyze(emptyList(), TechnicalAnalysis.Signal.UP)
+        assertTrue(result.supportingFactors.isEmpty())
+        assertTrue(result.opposingFactors.isEmpty())
+        assertTrue(result.structure.contains("Недостаточно"))
+    }
+}
