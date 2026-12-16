@@ -59,11 +59,15 @@ object SignalExplanation {
             )
         }
 
+        val marketContext = MarketContextAnalyzer.analyze(candleEntries, proposedDirection)
         val support = mutableListOf<String>()
         val oppose = mutableListOf<String>()
         regime?.let { support.add("Режим: ${it.explanation}") }
         support.addAll(ohlc.supportingFactors)
         oppose.addAll(ohlc.opposingFactors)
+        // Structure, volatility, patterns and nearby levels contribute soft evidence only.
+        support.addAll(marketContext.supportingFactors)
+        oppose.addAll(marketContext.opposingFactors)
         val bullish = result.ema9 > result.ema21
         val macdBullish = result.macd > result.macdSignal
         val rsi = result.rsi14
