@@ -34,6 +34,13 @@ class MarketContextAnalyzerTest {
         assertTrue(result.supportingFactors.any { it.contains("LH/LL") })
     }
 
+    @Test fun usesNearestSwingLevelInsteadOfMostRecentDistantPivot() {
+        val high = listOf(10.7, 10.7, 10.7, 10.7, 10.7, 10.7, 10.7, 10.7, 10.7, 10.7, 10.6, 10.3)
+        val low = listOf(10.4, 10.3, 10.2, 10.35, 10.25, 10.4, 10.15, 10.45, 10.0, 10.4, 5.0, 10.2)
+        val result = MarketContextAnalyzer.analyze(entries(high, low), TechnicalAnalysis.Signal.UP)
+        assertTrue(result.supportingFactors.any { it.contains("рядом с локальной поддержкой") })
+    }
+
     @Test fun insufficientHistoryDoesNotCreateDirectionalEvidence() {
         val result = MarketContextAnalyzer.analyze(emptyList(), TechnicalAnalysis.Signal.UP)
         assertTrue(result.supportingFactors.isEmpty())
