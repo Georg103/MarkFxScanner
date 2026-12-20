@@ -51,7 +51,11 @@ object OhlcSignalFilter {
         val lastThree = candles.takeLast(3)
         val expectedDirection = if (direction == TechnicalAnalysis.Signal.UP) 1 else -1
         val sameWay = lastThree.all { candleDirection(it) == expectedDirection }
-        val averageRange = candles.map { it.high - it.low }.filter { it > 0.0 }.average()
+        // Compare the current impulse with the range before it began; including the
+        // impulse candles in their own baseline can hide an already-stretched move.
+        val baselineRanges = candles.dropLast(3).map { it.high - it.low }
+            .filter { it.isFinite() && it > 0.0 }
+        val averageRange = baselineRanges.average()
         val impulse = lastThree.sumOf { abs(it.close - it.open) }
         if (sameWay && averageRange.isFinite() && averageRange > 0.0 && impulse >= averageRange * 2.4) {
             return Assessment(
