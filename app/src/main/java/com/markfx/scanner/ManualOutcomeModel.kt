@@ -97,12 +97,19 @@ object ManualOutcomeModel {
         val normalized = rows.map { normalize(it.values, means, scales) }
         val weights = DoubleArray(INPUT_COUNT)
         var bias = 0.0
+        val winCount = rows.count { it.win }.toDouble()
+        val lossCount = rows.size - winCount
+        // Balance the training loss: wins and losses each contribute half of total weight.
+        val winWeight = rows.size / (2.0 * winCount)
+        val lossWeight = rows.size / (2.0 * lossCount)
+
         repeat(EPOCHS) {
             val gradients = DoubleArray(INPUT_COUNT)
             var biasGradient = 0.0
             for (i in normalized.indices) {
                 val target = if (rows[i].win) 1.0 else 0.0
-                val error = sigmoid(dot(weights, normalized[i]) + bias) - target
+                val classWeight = if (rows[i].win) winWeight else lossWeight
+                val error = (sigmoid(dot(weights, normalized[i]) + bias) - target) * classWeight
                 for (j in 0 until INPUT_COUNT) gradients[j] += error * normalized[i][j]
                 biasGradient += error
             }
