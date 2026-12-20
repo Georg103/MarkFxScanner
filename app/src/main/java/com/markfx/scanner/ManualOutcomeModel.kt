@@ -73,7 +73,15 @@ object ManualOutcomeModel {
             )
         }
         val finalModel = fit(rows) ?: return notReady(rows.size, "Не удалось переобучить модель на полной выборке")
-        val probability = sigmoid(dot(finalModel.weights, normalize(row(currentFeatures, currentDirection, true).values, finalModel)))
+        // Undo the artificial 50/50 training prior so the estimate reflects the
+        // observed WIN/LOSS prevalence in the labelled journal.
+        val winCount = rows.count { it.win }.toDouble()
+        val lossCount = rows.size - winCount
+        val priorLogOdds = kotlin.math.ln(winCount / lossCount)
+        val probability = sigmoid(
+            dot(finalModel.weights, normalize(row(currentFeatures, currentDirection, true).values, finalModel)) +
+                finalModel.bias + priorLogOdds
+        )
         return Assessment(
             true, probability, accuracy, rows.size, validation.size,
             "Проверка на ${validation.size} более новых вручную размеченных сделках; balanced accuracy ${percent(accuracy)}"
