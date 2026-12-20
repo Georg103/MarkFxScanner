@@ -40,7 +40,7 @@ object ManualOutcomeModel {
                     it.features.all(Float::isFinite) &&
                     (it.direction == SignalJournal.Direction.BUY || it.direction == SignalJournal.Direction.SELL)
             }
-            .sortedBy { it.timestampMillis }
+            .sortedBy { it.signalBoundaryId }
             .map { row(it.features, it.direction, it.outcome == ManualTradeJournal.Outcome.WIN) }
             .toList()
 
