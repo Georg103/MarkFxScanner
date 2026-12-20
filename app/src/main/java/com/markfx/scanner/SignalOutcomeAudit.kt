@@ -65,6 +65,9 @@ class SignalOutcomeAudit(private val capacity: Int = 500) {
         if (signal.boundaryId <= 0L || signal.timestampMillis <= 0L ||
             !signal.entryClose.isFinite() || signal.entryClose <= 0.0
         ) return false
+        // Never let a duplicate or older signal replace a newer pending audit item.
+        val current = pending
+        if (current != null && signal.boundaryId <= current.boundaryId) return false
         pending = signal
         return true
     }
@@ -83,7 +86,12 @@ class SignalOutcomeAudit(private val capacity: Int = 500) {
                 it.exitBoundaryId == it.boundaryId + 1L &&
                 it.exitTimestampMillis > it.timestampMillis &&
                 it.entryClose.isFinite() && it.entryClose > 0.0 &&
-                it.exitClose.isFinite() && it.exitClose > 0.0
+                it.exitClose.isFinite() && it.exitClose > 0.0 &&
+                when (it.outcome) {
+                    Outcome.DRAW -> it.exitClose == it.entryClose
+                    Outcome.WIN -> if (it.direction == Direction.BUY) it.exitClose > it.entryClose else it.exitClose < it.entryClose
+                    Outcome.LOSS -> if (it.direction == Direction.BUY) it.exitClose < it.entryClose else it.exitClose > it.entryClose
+                }
         }.sortedBy { it.timestampMillis }.toList().takeLast(capacity).forEach { entries.addLast(it) }
         pending = savedPending?.takeIf {
             it.boundaryId > 0L && it.timestampMillis > 0L &&
