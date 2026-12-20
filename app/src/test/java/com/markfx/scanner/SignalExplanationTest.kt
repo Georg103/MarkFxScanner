@@ -89,3 +89,24 @@ class SignalExplanationTest {
     }
 
 }
+    @Test
+    fun bearishReportKeepsDirectionalIndicatorEvidence() {
+        val bearish = bullishResult().copy(
+            rsi14 = 40.0,
+            ema9 = 1.0990,
+            ema21 = 1.1000,
+            macd = -0.0004,
+            macdSignal = -0.0002,
+            signal = TechnicalAnalysis.Signal.DOWN,
+            explanation = "test bearish alignment"
+        )
+        val report = SignalExplanation.from(bearish, true)
+
+        assertTrue(report.isActionable)
+        assertTrue(report.headline.startsWith("SELL:"))
+        assertTrue(report.supportingFactors.any { it.contains("EMA 9") })
+        assertTrue(report.supportingFactors.any { it.contains("MACD") })
+        assertTrue(report.supportingFactors.any { it.contains("RSI") })
+    }
+
+
