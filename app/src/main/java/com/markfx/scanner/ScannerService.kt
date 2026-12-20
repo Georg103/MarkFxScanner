@@ -1170,7 +1170,7 @@ class ScannerService : Service() {
         val manualOutcomeLines = if (manualOutcomeModel.ready) {
             listOf(
                 "МОДЕЛЬ ПО ТВОИМ РЕАЛЬНЫМ ОТМЕТКАМ (экспериментальная, не гарантия)",
-                "Оценка WIN для текущего направления: ${"%.1f".format(Locale.US, manualOutcomeModel.probabilityWin!! * 100)}%",
+                "Оценка модели WIN (не откалибрована; это не шанс выигрыша): ${"%.1f".format(Locale.US, manualOutcomeModel.probabilityWin!! * 100)}%",
                 "Проверка: ${"%.1f".format(Locale.US, manualOutcomeModel.balancedAccuracy!! * 100)}% balanced accuracy • ${manualOutcomeModel.validationCount} новых сделок",
                 manualOutcomeModel.status
             )
@@ -1184,8 +1184,8 @@ class ScannerService : Service() {
         val aiLines = if (aiPrediction.ready) {
             listOf(
                 "ЛОКАЛЬНЫЙ ИИ (экспериментальная оценка, не меняет сигнал)",
-                "Вероятность направления следующей свечи: BUY ${"%.1f".format(aiPrediction.probabilityUp!! * 100)}% • SELL ${"%.1f".format(aiPrediction.probabilityDown!! * 100)}%",
-                "Уверенность модели: ${"%.1f".format(aiPrediction.confidence!! * 100)}% • проверка: ${"%.1f".format(aiPrediction.validationBalancedAccuracy!! * 100)}% balanced accuracy",
+                "Оценка направления следующей свечи (не откалибрована): BUY ${"%.1f".format(aiPrediction.probabilityUp!! * 100)}% • SELL ${"%.1f".format(aiPrediction.probabilityDown!! * 100)}%",
+                "Уверенность модели (не вероятность): ${"%.1f".format(aiPrediction.confidence!! * 100)}% • проверка: ${"%.1f".format(aiPrediction.validationBalancedAccuracy!! * 100)}% balanced accuracy",
                 aiPrediction.status
             )
         } else {
