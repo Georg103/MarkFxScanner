@@ -39,6 +39,13 @@ class SignalJournalTest {
     }
 
     @Test
+    fun keepsSignalTimeFeatureSnapshot() {
+        val features = List(MarketFeatureExtractor.FEATURE_COUNT) { it.toFloat() }
+        val saved = SignalJournal.append(emptyList(), entry(7, SignalJournal.Direction.BUY).copy(features = features))
+        assertEquals(features, saved.single().features)
+    }
+
+    @Test
     fun invalidBoundaryOrTimestampIsIgnored() {
         assertEquals(emptyList<SignalJournal.Entry>(), SignalJournal.append(emptyList(), entry(0)))
         val invalidTime = SignalJournal.Entry(1, 0, SignalJournal.Direction.NONE, "bad")
