@@ -46,7 +46,7 @@ object MarketContextAnalyzer {
             val resistance = highs.asSequence().map { it.value }.filter { it > close }
                 .minByOrNull { it - close }
             val supportLevel = lows.asSequence().map { it.value }.filter { it < close }
-                .maxByOrNull { close - it }
+                .maxOrNull()
             if (direction == TechnicalAnalysis.Signal.UP && resistance != null &&
                 (resistance - close) / atr <= 0.25)
                 oppose.add("Цена близко к локальному сопротивлению")
