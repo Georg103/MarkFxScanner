@@ -32,6 +32,52 @@ class SignalQualityAssessmentTest {
         assertTrue(result.details.any { it.contains("расходится") })
     }
 
+    @Test fun repeatedCluesFromOneDomainDoNotInflateTheScore() {
+        val report = SignalExplanation.Report(
+            "BUY: test",
+            listOf("EMA confirms trend", "EMA slope confirms trend", "EMA gap is positive"),
+            listOf("MACD opposes direction"),
+            true
+        )
+        val prediction = MarketAiModel.Prediction(false, null, null, null, "not ready", null, 0)
+        val result = SignalQualityAssessment.evaluate(report, prediction)
+        assertEquals(50, result.score)
+        assertTrue(result.details.any { it.contains("Независимые блоки") })
+    }
+
+    @Test fun conflictingEvidenceInsideOneDomainIsNeutral() {
+        val report = SignalExplanation.Report(
+            "BUY: test",
+            listOf("MACD supports momentum"),
+            listOf("RSI opposes momentum"),
+            true
+        )
+        val prediction = MarketAiModel.Prediction(false, null, null, null, "not ready", null, 0)
+        val result = SignalQualityAssessment.evaluate(report, prediction)
+        assertEquals(50, result.score)
+    }
+
+    @Test fun independentDomainsIncreaseAgreementMoreThanRepeatedTrendClues() {
+        val oneDomain = SignalExplanation.Report(
+            "BUY: test",
+            listOf("EMA supports trend", "EMA confirms trend"),
+            emptyList(),
+            true
+        )
+        val threeDomains = SignalExplanation.Report(
+            "BUY: test",
+            listOf("EMA supports trend", "MACD supports momentum", "OHLC supports candle"),
+            emptyList(),
+            true
+        )
+        val prediction = MarketAiModel.Prediction(false, null, null, null, "not ready", null, 0)
+        val one = SignalQualityAssessment.evaluate(oneDomain, prediction)
+        val three = SignalQualityAssessment.evaluate(threeDomains, prediction)
+        assertEquals(100, one.score)
+        assertEquals(100, three.score)
+        assertTrue(three.details.any { it.contains("Независимые блоки: 3/5") })
+    }
+
     @Test fun noDirectionHasNoQualityScore() {
         val report = SignalExplanation.Report("НЕТ СИГНАЛА", emptyList(), emptyList(), false)
         val prediction = MarketAiModel.Prediction(true, 0.6, 0.4, 0.6, "validated", 0.6, 25)
