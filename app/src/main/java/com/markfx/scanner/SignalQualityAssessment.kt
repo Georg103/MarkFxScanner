@@ -73,7 +73,7 @@ object SignalQualityAssessment {
             "Тренд" -> listOf("ema", "режим:", "тренд").any { value.contains(it) }
             "Импульс" -> listOf("macd", "rsi", "движение последних закрытий", "движение цены").any { value.contains(it) }
             "Свечи" -> listOf("ohlc", "свеч", "пин-бар", "поглощ", "откат", "разворот").any { value.contains(it) }
-            "Структура" -> listOf("структура hh", "структура lh", "локальной поддерж", "локальному сопротив", "рядом с локальной").any { value.contains(it) }
+            "Структура" -> listOf("структура hh", "структура lh", "локальной поддерж", "локальному сопротив", "рядом с локальной", "смешанную структуру").any { value.contains(it) }
             "Волатильность" -> listOf("волатильност", "сжата", "расширяется").any { value.contains(it) }
             else -> false
         }
