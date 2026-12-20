@@ -37,6 +37,25 @@ class SignalOutcomeAuditTest {
         assertNull(stats.winRate)
     }
 
+    @Test fun duplicateOrOlderPendingSignalCannotReplaceCurrentOne() {
+        val audit = SignalOutcomeAudit()
+        val first = SignalOutcomeAudit.Pending(50, 5000, SignalOutcomeAudit.Direction.BUY, 1.0, "first")
+        assertTrue(audit.recordSignal(first))
+        assertFalse(audit.recordSignal(first.copy(direction = SignalOutcomeAudit.Direction.SELL)))
+        assertFalse(audit.recordSignal(first.copy(boundaryId = 49)))
+        assertEquals(SignalOutcomeAudit.Direction.BUY, audit.pendingSnapshot()?.direction)
+    }
+
+    @Test fun restoreRejectsOutcomeThatDoesNotMatchPrices() {
+        val audit = SignalOutcomeAudit()
+        val invalid = SignalOutcomeAudit.Entry(
+            1, 100, SignalOutcomeAudit.Direction.BUY, 1.0,
+            2, 200, 1.1, SignalOutcomeAudit.Outcome.LOSS, "inconsistent"
+        )
+        audit.restore(listOf(invalid), null)
+        assertEquals(0, audit.stats().total)
+    }
+
     @Test fun restoreKeepsValidResultsAndPendingSignal() {
         val audit = SignalOutcomeAudit()
         val entry = SignalOutcomeAudit.Entry(
