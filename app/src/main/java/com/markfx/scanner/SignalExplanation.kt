@@ -62,7 +62,17 @@ object SignalExplanation {
         val marketContext = MarketContextAnalyzer.analyze(candleEntries, proposedDirection)
         val support = mutableListOf<String>()
         val oppose = mutableListOf<String>()
-        regime?.let { support.add("Режим: ${it.explanation}") }
+        when (regime?.regime) {
+            MarketRegimeAnalyzer.Regime.TREND_UP ->
+                if (proposedDirection == TechnicalAnalysis.Signal.UP) support.add("Режим: подтверждён восходящий тренд")
+                else oppose.add("Режим: восходящий тренд против SELL")
+            MarketRegimeAnalyzer.Regime.TREND_DOWN ->
+                if (proposedDirection == TechnicalAnalysis.Signal.DOWN) support.add("Режим: подтверждён нисходящий тренд")
+                else oppose.add("Режим: нисходящий тренд против BUY")
+            MarketRegimeAnalyzer.Regime.RANGE -> oppose.add("Режим: боковой рынок")
+            MarketRegimeAnalyzer.Regime.TRANSITION -> oppose.add("Режим: переходное состояние, тренд ещё не подтверждён")
+            MarketRegimeAnalyzer.Regime.INSUFFICIENT, null -> Unit
+        }
         support.addAll(ohlc.supportingFactors)
         oppose.addAll(ohlc.opposingFactors)
         // Structure, volatility, patterns and nearby levels contribute soft evidence only.
@@ -83,6 +93,9 @@ object SignalExplanation {
 
             val rsiAligned = if (isBuy) rsi in 50.0..70.0 else rsi in 30.0..50.0
             val rsiExtreme = if (isBuy) rsi >= 70.0 else rsi <= 30.0
+            val priceActionAligned = result.priceActionSignal == proposedDirection
+            if (priceActionAligned) support.add("Движение последних закрытий подтверждает направление")
+            else if (result.priceActionSignal != TechnicalAnalysis.Signal.NONE) oppose.add("Последнее движение цены противоречит направлению сигнала")
             when {
                 rsiAligned -> support.add("RSI ${"%.1f".format(rsi)} находится в зоне, поддерживающей сигнал")
                 rsiExtreme -> oppose.add("RSI ${"%.1f".format(rsi)} в экстремальной зоне — возможен откат")
