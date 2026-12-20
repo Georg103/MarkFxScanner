@@ -4,12 +4,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SignalQualityAssessmentTest {
-    @Test fun noScoreWhenModelHasNotPassedValidation() {
+    @Test fun technicalScoreRemainsAvailableBeforeModelValidation() {
         val report = SignalExplanation.Report("BUY: test", listOf("EMA за", "MACD за"), listOf("RSI против"), true)
         val prediction = MarketAiModel.Prediction(false, null, null, null, "not ready", null, 0)
         val result = SignalQualityAssessment.evaluate(report, prediction)
-        assertNull(result.score)
-        assertTrue(result.label.contains("НЕДОСТАТОЧНО"))
+        assertNotNull(result.score)
+        assertTrue(result.score!! > 0)
+        assertTrue(result.label.contains("СОГЛАСОВАННОСТЬ"))
+        assertTrue(result.details.any { it.contains("ML не включён") })
     }
 
     @Test fun alignedModelAndTechnicalFactorsProduceHighAgreement() {
