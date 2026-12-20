@@ -78,6 +78,19 @@ class SignalQualityAssessmentTest {
         assertTrue(three.details.any { it.contains("Независимые блоки: 3/5") })
     }
 
+    @Test fun mixedSwingStructureCountsAsOpposingEvidence() {
+        val report = SignalExplanation.Report(
+            "BUY: test",
+            emptyList(),
+            listOf("Максимумы и минимумы формируют смешанную структуру"),
+            true
+        )
+        val prediction = MarketAiModel.Prediction(false, null, null, null, "not ready", null, 0)
+        val result = SignalQualityAssessment.evaluate(report, prediction)
+        assertEquals(40, result.score)
+        assertTrue(result.details.any { it.contains("Структура против") })
+    }
+
     @Test fun noDirectionHasNoQualityScore() {
         val report = SignalExplanation.Report("НЕТ СИГНАЛА", emptyList(), emptyList(), false)
         val prediction = MarketAiModel.Prediction(true, 0.6, 0.4, 0.6, "validated", 0.6, 25)
