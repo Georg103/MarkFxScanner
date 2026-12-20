@@ -29,17 +29,18 @@ object SignalQualityAssessment {
         val details = mutableListOf(
             "Технические факторы: ${report.supportingFactors.size} за • ${report.opposingFactors.size} против"
         )
+        // A useful technical-only score is shown while the local model is still collecting
+        // enough chronological examples. ML contributes only after its holdout validation.
+        var score = technicalAgreement * 100.0
         if (!prediction.ready) {
-            details.add("ML пока не прошёл проверку — общий балл не рассчитывается")
-            return Result(null, "НЕДОСТАТОЧНО ПРОВЕРЕННЫХ ДАННЫХ ML", details)
-        }
-        var score = technicalAgreement * 70.0
-        if (prediction.ready) {
+            details.add("ML не включён в балл: модель ещё не прошла проверку на новых данных")
+        } else {
             val aiUp = prediction.probabilityUp ?: 0.5
             val aiDirection = if (aiUp >= 0.5) SignalPresentation.Direction.BUY else SignalPresentation.Direction.SELL
             val aligned = aiDirection == direction
             val aiStrength = (kotlin.math.abs(aiUp - 0.5) * 2.0).coerceIn(0.0, 1.0)
-            score += if (aligned) 30.0 * aiStrength else 30.0 * (1.0 - aiStrength)
+            val aiAgreement = if (aligned) 0.5 + 0.5 * aiStrength else 0.5 - 0.5 * aiStrength
+            score = technicalAgreement * 70.0 + aiAgreement * 30.0
             details.add(
                 "ML: ${if (aligned) "согласен" else "расходится"} с сигналом • оценка направления ${"%.1f".format(java.util.Locale.US, maxOf(aiUp, 1.0 - aiUp) * 100)}%"
             )
