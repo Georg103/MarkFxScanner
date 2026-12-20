@@ -53,6 +53,17 @@ class MarketAiModelTest {
     }
 
     @Test
+    fun balancedValidationDoesNotCompareAgainstRawMajorityRate() {
+        val rows = (1L..100L).map { id -> entry(id, id % 10L != 0L) }
+        val result = MarketAiModel.evaluateAndPredict(
+            rows,
+            List(MarketFeatureExtractor.FEATURE_COUNT) { index -> if (index < 3) 1f else 0f }
+        )
+        assertTrue(result.ready)
+        assertTrue(result.validationBalancedAccuracy!! >= 0.52)
+    }
+
+    @Test
     fun constantFeaturesDoNotClaimModelQuality() {
         val rows = (1L..160L).map { id ->
             val original = entry(id, id % 2L == 0L)
