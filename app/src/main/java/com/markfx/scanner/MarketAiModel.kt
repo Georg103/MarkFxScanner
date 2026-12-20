@@ -84,7 +84,12 @@ object MarketAiModel {
         // Refit on all labelled rows only after the chronological holdout passes.
         val finalModel = fit(rows) ?: return notReady("Не удалось обучить итоговую модель")
         val normalized = normalize(currentFeatures.map(Float::toDouble).toDoubleArray(), finalModel.normalizer)
-        val probabilityUp = sigmoid(dot(finalModel.weights, normalized) + finalModel.bias)
+        // Training uses balanced class weights; restore the observed UP/DOWN prior
+        // before exposing a probability-like estimate to the UI.
+        val upCount = rows.count { it.up }.toDouble()
+        val downCount = rows.size - upCount
+        val priorLogOdds = kotlin.math.ln(upCount / downCount)
+        val probabilityUp = sigmoid(dot(finalModel.weights, normalized) + finalModel.bias + priorLogOdds)
         val probabilityDown = 1.0 - probabilityUp
         val confidence = maxOf(probabilityUp, probabilityDown)
         return Prediction(
