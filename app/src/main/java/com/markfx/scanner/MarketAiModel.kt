@@ -69,16 +69,14 @@ object MarketAiModel {
 
         val validationModel = fit(trainRows) ?: return notReady("Недостаточно разнообразных обучающих данных")
         val balancedAccuracy = balancedAccuracy(validationRows, validationModel)
-        val majorityBaseline = maxOf(
-            validationRows.count { it.up },
-            validationRows.count { !it.up }
-        ).toDouble() / validationRows.size
+        // Balanced accuracy's no-skill baseline is 50%, even when classes are imbalanced.
+        val balancedBaseline = 0.5
         if (!balancedAccuracy.isFinite() || balancedAccuracy < MIN_BALANCED_ACCURACY ||
-            balancedAccuracy <= majorityBaseline + 0.01
+            balancedAccuracy <= balancedBaseline + 0.01
         ) {
             return Prediction(
                 false, null, null, null,
-                "ИИ пока не прошёл проверку: balanced accuracy ${percent(balancedAccuracy)}; базовый уровень ${percent(majorityBaseline)}",
+                "ИИ пока не прошёл проверку: balanced accuracy ${percent(balancedAccuracy)}; сбалансированный базовый уровень ${percent(balancedBaseline)}",
                 balancedAccuracy, validationRows.size
             )
         }
