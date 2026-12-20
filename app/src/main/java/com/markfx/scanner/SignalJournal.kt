@@ -11,7 +11,8 @@ object SignalJournal {
         val boundaryId: Long,
         val timestampMillis: Long,
         val direction: Direction,
-        val reason: String
+        val reason: String,
+        val features: List<Float> = emptyList()
     )
 
     data class Summary(
@@ -24,6 +25,7 @@ object SignalJournal {
     fun append(entries: List<Entry>, next: Entry, maxEntries: Int = 500): List<Entry> {
         require(maxEntries > 0)
         if (next.boundaryId <= 0L || next.timestampMillis <= 0L) return entries
+        if (next.features.isNotEmpty() && (next.features.size != MarketFeatureExtractor.FEATURE_COUNT || next.features.any { !it.isFinite() })) return entries
         if (entries.any { it.boundaryId == next.boundaryId }) return entries
         return (entries + next).takeLast(maxEntries)
     }
