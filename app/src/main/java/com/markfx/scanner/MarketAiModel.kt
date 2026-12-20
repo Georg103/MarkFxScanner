@@ -113,11 +113,18 @@ object MarketAiModel {
         val bias = 0.0.let { it }
         var currentBias = bias
 
+        val upCount = rows.count { it.up }.toDouble()
+        val downCount = rows.size - upCount
+        // Give UP and DOWN equal total influence so a frequent class cannot dominate training.
+        val upWeight = rows.size / (2.0 * upCount)
+        val downWeight = rows.size / (2.0 * downCount)
+
         repeat(EPOCHS) {
             val gradients = DoubleArray(dimensions)
             var biasGradient = 0.0
             for (i in x.indices) {
-                val error = sigmoid(dot(weights, x[i]) + currentBias) - y[i]
+                val classWeight = if (rows[i].up) upWeight else downWeight
+                val error = (sigmoid(dot(weights, x[i]) + currentBias) - y[i]) * classWeight
                 for (j in 0 until dimensions) gradients[j] += error * x[i][j]
                 biasGradient += error
             }
