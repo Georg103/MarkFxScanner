@@ -12,6 +12,7 @@ object ManualOutcomeModel {
     private const val MIN_SAMPLES = 60
     private const val MIN_TRAIN = 40
     private const val MIN_VALIDATION = 20
+    private const val VALIDATION_EMBARGO = 10
     private const val EPOCHS = 450
     private const val LEARNING_RATE = 0.03
     private const val L2 = 0.003
@@ -48,7 +49,10 @@ object ManualOutcomeModel {
             return notReady(rows.size, "Нужно минимум $MIN_SAMPLES размеченных WIN/LOSS со снимками признаков")
         }
         val split = (rows.size * 0.8).toInt().coerceIn(MIN_TRAIN, rows.size - MIN_VALIDATION)
-        val train = rows.take(split)
+        // Signal feature windows overlap. Exclude up to 10 immediately preceding
+        // examples from fitting so the holdout is less contaminated by near-duplicates.
+        val embargo = minOf(VALIDATION_EMBARGO, split - MIN_TRAIN)
+        val train = rows.take(split - embargo)
         val validation = rows.drop(split)
         if (!hasBothClasses(train) || !hasBothClasses(validation)) {
             return notReady(rows.size, "Для проверки нужны и WIN, и LOSS в обучающей и контрольной частях")
@@ -84,7 +88,7 @@ object ManualOutcomeModel {
         )
         return Assessment(
             true, probability, accuracy, rows.size, validation.size,
-            "Проверка на ${validation.size} более новых вручную размеченных сделках; balanced accuracy ${percent(accuracy)}"
+            "Проверка на ${validation.size} более новых вручную размеченных сделках; между обучением и проверкой исключено ${embargo}; balanced accuracy ${percent(accuracy)}"
         )
     }
 
