@@ -37,8 +37,9 @@ object SignalQualityAssessment {
             }
         }
         val activeDomains = domainVotes.filterValues { it != null }
-        val technicalAgreement = if (activeDomains.isEmpty()) 0.5 else
-            activeDomains.values.mapNotNull { it }.average()
+        // Missing evidence is neutral, not silently ignored: a single positive clue
+        // must not produce a 100/100 score when the other independent blocks are unknown.
+        val technicalAgreement = domainVotes.values.map { it ?: 0.5 }.average()
         val details = mutableListOf(
             "Независимые блоки: ${activeDomains.size}/5 • ${domainVotes.filterValues { it == 1.0 }.keys.joinToString().ifBlank { "нет" }} за • ${domainVotes.filterValues { it == 0.0 }.keys.joinToString().ifBlank { "нет" }} против • конфликтующие блоки нейтральны"
         )
