@@ -6,20 +6,14 @@ import org.junit.Test
 
 class SignalExplanationTest {
     private fun bullishResult() = TechnicalAnalysis.Result(
-        rsi14 = 60.0,
-        ema9 = 1.1010,
-        ema21 = 1.1000,
-        macd = 0.0004,
-        macdSignal = 0.0002,
-        macdHistogram = 0.0002,
-        signal = TechnicalAnalysis.Signal.UP,
-        explanation = "test bullish alignment"
+        rsi14 = 60.0, ema9 = 1.1010, ema21 = 1.1000,
+        macd = 0.0004, macdSignal = 0.0002, macdHistogram = 0.0002,
+        signal = TechnicalAnalysis.Signal.UP, explanation = "test bullish alignment"
     )
 
     @Test
     fun unvalidatedHistoryAlwaysBlocksActionableReport() {
         val report = SignalExplanation.from(bullishResult(), false)
-
         assertFalse(report.isActionable)
         assertTrue(report.headline.startsWith("НЕТ СИГНАЛА"))
     }
@@ -27,7 +21,6 @@ class SignalExplanationTest {
     @Test
     fun validatedBullishResultExplainsSupportingFactors() {
         val report = SignalExplanation.from(bullishResult(), true)
-
         assertTrue(report.isActionable)
         assertTrue(report.headline.startsWith("BUY:"))
         assertTrue(report.supportingFactors.any { it.contains("EMA 9") })
@@ -37,32 +30,23 @@ class SignalExplanationTest {
 
     @Test
     fun noneSignalIsNotActionableEvenWithValidatedHistory() {
-        val base = bullishResult()
-        val neutral = base.copy(signal = TechnicalAnalysis.Signal.NONE, explanation = "mixed factors")
-
+        val neutral = bullishResult().copy(signal = TechnicalAnalysis.Signal.NONE, explanation = "mixed factors")
         val report = SignalExplanation.from(neutral, true)
-
         assertFalse(report.isActionable)
         assertTrue(report.headline.startsWith("НЕТ СИГНАЛА"))
     }
+
     @Test
     fun transitionRegimeAndInsufficientOhlcDoNotSuppressValidIndicatorSignal() {
         val transition = MarketRegimeAnalyzer.Assessment(
-            regime = MarketRegimeAnalyzer.Regime.TRANSITION,
-            efficiency = 0.25,
-            bullishRatio = 0.45,
-            bearishRatio = 0.45,
-            averageRangeRatio = 1.0,
+            regime = MarketRegimeAnalyzer.Regime.TRANSITION, efficiency = 0.25,
+            bullishRatio = 0.45, bearishRatio = 0.45, averageRangeRatio = 1.0,
             explanation = "Переходный режим"
         )
-
         val report = SignalExplanation.from(
-            bullishResult(),
-            hasValidatedCloseHistory = true,
-            regime = transition,
-            candleEntries = emptyList()
+            bullishResult(), hasValidatedCloseHistory = true,
+            regime = transition, candleEntries = emptyList()
         )
-
         assertTrue(report.isActionable)
         assertTrue(report.headline.startsWith("BUY:"))
     }
@@ -70,43 +54,27 @@ class SignalExplanationTest {
     @Test
     fun confirmedRangeStillBlocksDirectionalSignal() {
         val range = MarketRegimeAnalyzer.Assessment(
-            regime = MarketRegimeAnalyzer.Regime.RANGE,
-            efficiency = 0.08,
-            bullishRatio = 0.45,
-            bearishRatio = 0.45,
-            averageRangeRatio = 1.0,
+            regime = MarketRegimeAnalyzer.Regime.RANGE, efficiency = 0.08,
+            bullishRatio = 0.45, bearishRatio = 0.45, averageRangeRatio = 1.0,
             explanation = "Боковое движение"
         )
-
-        val report = SignalExplanation.from(
-            bullishResult(),
-            hasValidatedCloseHistory = true,
-            regime = range
-        )
-
+        val report = SignalExplanation.from(bullishResult(), true, regime = range)
         assertFalse(report.isActionable)
         assertTrue(report.headline.contains("фильтр рыночного режима"))
     }
 
-}
     @Test
     fun bearishReportKeepsDirectionalIndicatorEvidence() {
         val bearish = bullishResult().copy(
-            rsi14 = 40.0,
-            ema9 = 1.0990,
-            ema21 = 1.1000,
-            macd = -0.0004,
-            macdSignal = -0.0002,
-            signal = TechnicalAnalysis.Signal.DOWN,
-            explanation = "test bearish alignment"
+            rsi14 = 40.0, ema9 = 1.0990, ema21 = 1.1000,
+            macd = -0.0004, macdSignal = -0.0002,
+            signal = TechnicalAnalysis.Signal.DOWN, explanation = "test bearish alignment"
         )
         val report = SignalExplanation.from(bearish, true)
-
         assertTrue(report.isActionable)
         assertTrue(report.headline.startsWith("SELL:"))
         assertTrue(report.supportingFactors.any { it.contains("EMA 9") })
         assertTrue(report.supportingFactors.any { it.contains("MACD") })
         assertTrue(report.supportingFactors.any { it.contains("RSI") })
     }
-
-
+}
