@@ -61,20 +61,20 @@ class SignalQualityAssessmentTest {
         val oneDomain = SignalExplanation.Report(
             "BUY: test",
             listOf("EMA supports trend", "EMA confirms trend"),
-            emptyList(),
+            listOf("MACD opposes momentum"),
             true
         )
         val threeDomains = SignalExplanation.Report(
             "BUY: test",
-            listOf("EMA supports trend", "MACD supports momentum", "OHLC supports candle"),
-            emptyList(),
+            listOf("EMA supports trend", "OHLC supports candle"),
+            listOf("MACD opposes momentum"),
             true
         )
         val prediction = MarketAiModel.Prediction(false, null, null, null, "not ready", null, 0)
         val one = SignalQualityAssessment.evaluate(oneDomain, prediction)
         val three = SignalQualityAssessment.evaluate(threeDomains, prediction)
-        assertEquals(100, one.score)
-        assertEquals(100, three.score)
+        assertEquals(50, one.score)
+        assertTrue(three.score!! > one.score!!)
         assertTrue(three.details.any { it.contains("Независимые блоки: 3/5") })
     }
 
