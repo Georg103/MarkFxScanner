@@ -23,11 +23,24 @@ object SignalQualityAssessment {
         if (direction == SignalPresentation.Direction.NONE) {
             return Result(null, "НЕТ НАПРАВЛЕННОГО СИГНАЛА", listOf("Оценка качества не рассчитывается без BUY/SELL"))
         }
-        val total = report.supportingFactors.size + report.opposingFactors.size
-        val technicalAgreement = if (total == 0) 0.5 else
-            report.supportingFactors.size.toDouble() / total
+        // Count independent evidence domains, not the number of descriptive strings.
+        // Several correlated clues inside one domain must not inflate the score.
+        val domains = listOf("Тренд", "Импульс", "Свечи", "Структура", "Волатильность")
+        val domainVotes = domains.associateWith { domain ->
+            val supporting = report.supportingFactors.count { belongsToDomain(it, domain) }
+            val opposing = report.opposingFactors.count { belongsToDomain(it, domain) }
+            when {
+                supporting > 0 && opposing > 0 -> 0.5
+                supporting > 0 -> 1.0
+                opposing > 0 -> 0.0
+                else -> null
+            }
+        }
+        val activeDomains = domainVotes.filterValues { it != null }
+        val technicalAgreement = if (activeDomains.isEmpty()) 0.5 else
+            activeDomains.values.mapNotNull { it }.average()
         val details = mutableListOf(
-            "Технические факторы: ${report.supportingFactors.size} за • ${report.opposingFactors.size} против"
+            "Независимые блоки: ${activeDomains.size}/5 • ${domainVotes.filterValues { it == 1.0 }.keys.joinToString().ifBlank { "нет" }} за • ${domainVotes.filterValues { it == 0.0 }.keys.joinToString().ifBlank { "нет" }} против • конфликтующие блоки нейтральны"
         )
         // A useful technical-only score is shown while the local model is still collecting
         // enough chronological examples. ML contributes only after its holdout validation.
@@ -53,4 +66,16 @@ object SignalQualityAssessment {
         }
         return Result(bounded, label, details)
     }
+    private fun belongsToDomain(factor: String, domain: String): Boolean {
+        val value = factor.lowercase(java.util.Locale.ROOT)
+        return when (domain) {
+            "Тренд" -> listOf("ema", "режим:", "тренд").any { value.contains(it) }
+            "Импульс" -> listOf("macd", "rsi", "движение последних закрытий", "движение цены").any { value.contains(it) }
+            "Свечи" -> listOf("ohlc", "свеч", "пин-бар", "поглощ", "откат", "разворот").any { value.contains(it) }
+            "Структура" -> listOf("структура hh", "структура lh", "локальной поддерж", "локальному сопротив", "рядом с локальной").any { value.contains(it) }
+            "Волатильность" -> listOf("волатильност", "сжата", "расширяется").any { value.contains(it) }
+            else -> false
+        }
+    }
+
 }
