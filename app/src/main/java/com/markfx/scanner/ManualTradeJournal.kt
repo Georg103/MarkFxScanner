@@ -8,7 +8,8 @@ object ManualTradeJournal {
         val signalBoundaryId: Long,
         val timestampMillis: Long,
         val direction: SignalJournal.Direction,
-        val outcome: Outcome
+        val outcome: Outcome,
+        val features: List<Float> = emptyList()
     )
 
     data class Stats(val wins: Int, val losses: Int, val draws: Int) {
@@ -21,6 +22,7 @@ object ManualTradeJournal {
     fun append(entries: List<Entry>, next: Entry, maxEntries: Int = 500): List<Entry> {
         require(maxEntries > 0)
         if (next.signalBoundaryId <= 0L || next.timestampMillis <= 0L) return entries
+        if (next.features.isNotEmpty() && (next.features.size != MarketFeatureExtractor.FEATURE_COUNT || next.features.any { !it.isFinite() })) return entries
         if (entries.any { it.signalBoundaryId == next.signalBoundaryId }) return entries
         return (entries + next).takeLast(maxEntries)
     }
