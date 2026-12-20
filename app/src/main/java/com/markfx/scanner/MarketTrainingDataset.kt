@@ -94,25 +94,29 @@ class MarketTrainingDataset(private val capacity: Int = 1000) {
     @Synchronized
     fun restore(saved: List<Entry>, savedPending: Pending?) {
         entries.clear()
-        saved.asSequence()
+        val validEntries = saved.asSequence()
             .filter { entry ->
                 entry.profile.isNotBlank() && entry.boundaryId > 0L &&
                     entry.timestampMillis > 0L && entry.referenceClose.isFinite() &&
                     entry.referenceClose > 0.0 && entry.outcomeClose.isFinite() &&
-                    entry.outcomeClose > 0.0 && entry.timestampMillis < Long.MAX_VALUE &&
+                    entry.outcomeClose > 0.0 &&
                     entry.features.size == MarketFeatureExtractor.FEATURE_COUNT &&
                     entry.features.all { it.isFinite() }
             }
             .sortedBy { it.boundaryId }
             .toList()
+            .distinctBy { it.profile to it.boundaryId }
+            .toList()
             .takeLast(capacity)
-            .forEach { entries.addLast(it) }
-        pending = savedPending?.takeIf {
-            it.profile.isNotBlank() && it.boundaryId > 0L && it.timestampMillis > 0L &&
-                (entries.lastOrNull()?.let { saved -> it.boundaryId > saved.boundaryId } ?: true) &&
-                it.referenceClose.isFinite() && it.referenceClose > 0.0 &&
-                it.features.size == MarketFeatureExtractor.FEATURE_COUNT &&
-                it.features.all { value -> value.isFinite() }
+        validEntries.forEach { entries.addLast(it) }
+        pending = savedPending?.takeIf { candidate ->
+            candidate.profile.isNotBlank() && candidate.boundaryId > 0L && candidate.timestampMillis > 0L &&
+                candidate.referenceClose.isFinite() && candidate.referenceClose > 0.0 &&
+                candidate.features.size == MarketFeatureExtractor.FEATURE_COUNT &&
+                candidate.features.all { value -> value.isFinite() } &&
+                (validEntries.lastOrNull()?.let { last ->
+                    last.profile != candidate.profile || candidate.boundaryId > last.boundaryId
+                } ?: true)
         }
     }
 
