@@ -55,11 +55,12 @@ object ManualOutcomeModel {
         }
         val validationModel = fit(train) ?: return notReady(rows.size, "Недостаточно разнообразных данных")
         val accuracy = balancedAccuracy(validation, validationModel)
-        val baseline = maxOf(validation.count { it.win }, validation.count { !it.win }).toDouble() / validation.size
-        if (!accuracy.isFinite() || accuracy < 0.52 || accuracy <= baseline + 0.01) {
+        // Compare balanced accuracy with its 50% no-skill baseline, not raw class prevalence.
+        val balancedBaseline = 0.5
+        if (!accuracy.isFinite() || accuracy < 0.52 || accuracy <= balancedBaseline + 0.01) {
             return Assessment(
                 false, null, accuracy, rows.size, validation.size,
-                "Модель не прошла контроль: balanced accuracy ${percent(accuracy)}, базовый уровень ${percent(baseline)}"
+                "Модель не прошла контроль: balanced accuracy ${percent(accuracy)}, сбалансированный базовый уровень ${percent(balancedBaseline)}"
             )
         }
         if (currentFeatures.size != MarketFeatureExtractor.FEATURE_COUNT ||
