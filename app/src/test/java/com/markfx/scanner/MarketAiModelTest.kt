@@ -50,6 +50,7 @@ class MarketAiModelTest {
         assertNotNull(result.probabilityUp)
         assertNotNull(result.probabilityDown)
         assertTrue(result.validationBalancedAccuracy!! >= 0.52)
+        assertTrue(result.validationSamples >= 20)
     }
 
     @Test
