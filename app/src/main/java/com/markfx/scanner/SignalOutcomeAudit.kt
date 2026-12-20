@@ -93,9 +93,11 @@ class SignalOutcomeAudit(private val capacity: Int = 500) {
                     Outcome.LOSS -> if (it.direction == Direction.BUY) it.exitClose < it.entryClose else it.exitClose > it.entryClose
                 }
         }.sortedBy { it.timestampMillis }.toList().takeLast(capacity).forEach { entries.addLast(it) }
-        pending = savedPending?.takeIf {
-            it.boundaryId > 0L && it.timestampMillis > 0L &&
-                it.entryClose.isFinite() && it.entryClose > 0.0
+        val lastResolvedBoundary = entries.lastOrNull()?.exitBoundaryId
+        pending = savedPending?.takeIf { candidate ->
+            candidate.boundaryId > 0L && candidate.timestampMillis > 0L &&
+                candidate.entryClose.isFinite() && candidate.entryClose > 0.0 &&
+                (lastResolvedBoundary == null || candidate.boundaryId >= lastResolvedBoundary)
         }
     }
 
