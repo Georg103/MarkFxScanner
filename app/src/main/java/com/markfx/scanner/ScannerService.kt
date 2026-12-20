@@ -1157,6 +1157,30 @@ class ScannerService : Service() {
             "ОЦЕНКА СОГЛАСОВАННОСТИ (не вероятность выигрыша)",
             quality.score?.let { "${quality.label}: $it/100" } ?: quality.label
         ) + quality.details
+        val proposedDirection = when {
+            report.isActionable && report.headline.startsWith("BUY:") -> SignalJournal.Direction.BUY
+            report.isActionable && report.headline.startsWith("SELL:") -> SignalJournal.Direction.SELL
+            else -> SignalJournal.Direction.NONE
+        }
+        val manualOutcomeModel = ManualOutcomeModel.evaluate(
+            manualTradeJournal,
+            if (marketFeatures.ready) marketFeatures.features.toList() else emptyList(),
+            proposedDirection
+        )
+        val manualOutcomeLines = if (manualOutcomeModel.ready) {
+            listOf(
+                "МОДЕЛЬ ПО ТВОИМ РЕАЛЬНЫМ ОТМЕТКАМ (экспериментальная, не гарантия)",
+                "Оценка WIN для текущего направления: ${"%.1f".format(Locale.US, manualOutcomeModel.probabilityWin!! * 100)}%",
+                "Проверка: ${"%.1f".format(Locale.US, manualOutcomeModel.balancedAccuracy!! * 100)}% balanced accuracy • ${manualOutcomeModel.validationCount} новых сделок",
+                manualOutcomeModel.status
+            )
+        } else {
+            listOf(
+                "МОДЕЛЬ ПО ТВОИМ РЕАЛЬНЫМ ОТМЕТКАМ: пока не допущена",
+                "Размечено со снимками: ${manualOutcomeModel.sampleCount}/60 WIN/LOSS",
+                manualOutcomeModel.status
+            )
+        }
         val aiLines = if (aiPrediction.ready) {
             listOf(
                 "ЛОКАЛЬНЫЙ ИИ (экспериментальная оценка, не меняет сигнал)",
@@ -1178,7 +1202,7 @@ class ScannerService : Service() {
             "Последнее принятое закрытие: №${lastClose.boundaryId} • close ${"%.6f".format(lastClose.candle.close)} • стабильных кадров: ${lastClose.stableFrames}"
         }
         val externalLines = externalQuoteLines(lastClose)
-        val text = (lines + listOf("График: $activeChartProfile") + indicatorLines + featureLines + aiLines + qualityLines + closeInfo + externalLines).joinToString("\n")
+        val text = (lines + listOf("График: $activeChartProfile") + indicatorLines + featureLines + aiLines + qualityLines + manualOutcomeLines + closeInfo + externalLines).joinToString("\n")
         explanationTextView?.post {
             if (explanationTextView?.text?.toString() != text) {
                 explanationTextView?.text = text
