@@ -33,6 +33,27 @@ class ManualOutcomeModelTest {
     }
 
     @Test
+    fun chronologicalHoldoutUsesSignalOrderNotWhenUserMarkedTheResult() {
+        val entries = (1L..100L).map { id ->
+            val win = id % 2L == 0L
+            val features = MutableList(MarketFeatureExtractor.FEATURE_COUNT) { 0f }
+            val relation = if (id <= 80L) 1f else -1f
+            features[0] = if (win) relation else -relation
+            ManualTradeJournal.Entry(
+                signalBoundaryId = id,
+                timestampMillis = (101L - id) * 1_000L,
+                direction = SignalJournal.Direction.BUY,
+                outcome = if (win) ManualTradeJournal.Outcome.WIN else ManualTradeJournal.Outcome.LOSS,
+                features = features
+            )
+        }
+        val current = MutableList(MarketFeatureExtractor.FEATURE_COUNT) { 0f }.also { it[0] = 1f }
+        val result = ManualOutcomeModel.evaluate(entries, current, SignalJournal.Direction.BUY)
+        assertFalse(result.ready)
+        assertTrue(result.balancedAccuracy != null && result.balancedAccuracy!! < 0.52)
+    }
+
+    @Test
     fun validatesChronologicallySeparatedManualOutcomes() {
         val entries = (1L..100L).map { id ->
             val win = id % 2L == 0L
