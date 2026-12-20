@@ -55,7 +55,8 @@ class MarketTrainingDataset(private val capacity: Int = 1000) {
         var discarded = false
         val previous = pending
         if (previous != null) {
-            if (previous.profile == profile && boundaryId == previous.boundaryId + 1L) {
+            if (previous.profile == profile && boundaryId == previous.boundaryId + 1L &&
+                timestampMillis > previous.timestampMillis) {
                 val outcome = when {
                     close > previous.referenceClose -> Outcome.UP
                     close < previous.referenceClose -> Outcome.DOWN
@@ -98,7 +99,7 @@ class MarketTrainingDataset(private val capacity: Int = 1000) {
                 entry.profile.isNotBlank() && entry.boundaryId > 0L &&
                     entry.timestampMillis > 0L && entry.referenceClose.isFinite() &&
                     entry.referenceClose > 0.0 && entry.outcomeClose.isFinite() &&
-                    entry.outcomeClose > 0.0 &&
+                    entry.outcomeClose > 0.0 && entry.timestampMillis < Long.MAX_VALUE &&
                     entry.features.size == MarketFeatureExtractor.FEATURE_COUNT &&
                     entry.features.all { it.isFinite() }
             }
@@ -108,6 +109,7 @@ class MarketTrainingDataset(private val capacity: Int = 1000) {
             .forEach { entries.addLast(it) }
         pending = savedPending?.takeIf {
             it.profile.isNotBlank() && it.boundaryId > 0L && it.timestampMillis > 0L &&
+                (entries.lastOrNull()?.let { saved -> it.boundaryId > saved.boundaryId } ?: true) &&
                 it.referenceClose.isFinite() && it.referenceClose > 0.0 &&
                 it.features.size == MarketFeatureExtractor.FEATURE_COUNT &&
                 it.features.all { value -> value.isFinite() }
