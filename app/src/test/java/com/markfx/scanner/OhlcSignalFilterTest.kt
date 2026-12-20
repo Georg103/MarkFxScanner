@@ -48,6 +48,20 @@ class OhlcSignalFilterTest {
     }
 
     @Test
+    fun stretchedThreeCandleImpulseUsesPreImpulseBaseline() {
+        val candles = listOf(
+            entry(1, 1.0000, 1.0002, 0.9998, 1.0001),
+            entry(2, 1.0001, 1.0003, 0.9999, 1.0002),
+            entry(3, 1.0002, 1.00065, 1.00015, 1.00054),
+            entry(4, 1.00054, 1.00099, 1.00049, 1.00088),
+            entry(5, 1.00088, 1.00133, 1.00083, 1.00122)
+        )
+        val result = OhlcSignalFilter.assess(candles, TechnicalAnalysis.Signal.UP)
+        assertTrue(result.blocked)
+        assertTrue(result.explanation.contains("прошли сильный импульс"))
+    }
+
+    @Test
     fun impulseFollowedByOppositeCandleWarnsAboutPullbackWithoutBlocking() {
         val candles = listOf(
             entry(1, 1.0000, 1.0003, 0.9999, 1.0002),
