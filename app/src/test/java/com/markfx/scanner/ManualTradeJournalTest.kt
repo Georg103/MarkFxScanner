@@ -43,6 +43,13 @@ class ManualTradeJournalTest {
     }
 
     @Test
+    fun manualOutcomeKeepsTheFeaturesFromItsSignal() {
+        val features = List(MarketFeatureExtractor.FEATURE_COUNT) { (it * 0.1f) }
+        val trade = entry(9, SignalJournal.Direction.SELL, ManualTradeJournal.Outcome.WIN).copy(features = features)
+        assertEquals(features, ManualTradeJournal.append(emptyList(), trade).single().features)
+    }
+
+    @Test
     fun appendRejectsDuplicateSignalAndPreservesHistory() {
         val first = entry(1, SignalJournal.Direction.BUY, ManualTradeJournal.Outcome.WIN)
         val second = entry(2, SignalJournal.Direction.SELL, ManualTradeJournal.Outcome.LOSS)
