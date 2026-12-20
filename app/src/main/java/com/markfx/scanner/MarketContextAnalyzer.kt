@@ -43,8 +43,10 @@ object MarketContextAnalyzer {
         val pattern = patterns(candles, direction, support, oppose)
         if (atr != null) {
             val close = candles.last().close
-            val resistance = highs.lastOrNull { it.value > close }?.value
-            val supportLevel = lows.lastOrNull { it.value < close }?.value
+            val resistance = highs.asSequence().map { it.value }.filter { it > close }
+                .minByOrNull { it - close }
+            val supportLevel = lows.asSequence().map { it.value }.filter { it < close }
+                .maxByOrNull { close - it }
             if (direction == TechnicalAnalysis.Signal.UP && resistance != null &&
                 (resistance - close) / atr <= 0.25)
                 oppose.add("Цена близко к локальному сопротивлению")
@@ -75,7 +77,7 @@ object MarketContextAnalyzer {
             val b = if (highs) c[i + 1].high else c[i + 1].low
             if (if (highs) v > a && v >= b else v < a && v <= b) out.add(Pivot(v))
         }
-        return out.takeLast(3)
+        return out
     }
 
     private fun classify(highs: List<Pivot>, lows: List<Pivot>): Structure {
