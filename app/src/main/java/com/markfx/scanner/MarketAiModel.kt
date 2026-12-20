@@ -14,6 +14,7 @@ object MarketAiModel {
     private const val MIN_DIRECTIONAL_SAMPLES = 80
     private const val MIN_TRAIN_SAMPLES = 50
     private const val MIN_VALIDATION_SAMPLES = 20
+    private const val VALIDATION_EMBARGO_SAMPLES = 10
     private const val EPOCHS = 500
     private const val LEARNING_RATE = 0.035
     private const val L2 = 0.002
@@ -61,7 +62,10 @@ object MarketAiModel {
         }
 
         val split = (rows.size * 0.8).toInt().coerceIn(MIN_TRAIN_SAMPLES, rows.size - MIN_VALIDATION_SAMPLES)
-        val trainRows = rows.take(split)
+        // Keep the newest training examples out of fitting: adjacent feature vectors
+        // share most of their candle window, so a 10-row embargo reduces temporal leakage.
+        val embargo = minOf(VALIDATION_EMBARGO_SAMPLES, split - MIN_TRAIN_SAMPLES)
+        val trainRows = rows.take(split - embargo)
         val validationRows = rows.drop(split)
         if (!hasBothClasses(trainRows) || !hasBothClasses(validationRows)) {
             return notReady("Для честной проверки нужны BUY- и SELL-исходы в обучении и проверке")
@@ -97,7 +101,7 @@ object MarketAiModel {
             probabilityUp,
             probabilityDown,
             confidence,
-            "Локальная ML-модель проверена на ${validationRows.size} более новых примерах; balanced accuracy ${percent(balancedAccuracy)}",
+            "Локальная ML-модель проверена на ${validationRows.size} более новых примерах; между обучением и проверкой исключено ${embargo}; balanced accuracy ${percent(balancedAccuracy)}",
             balancedAccuracy,
             validationRows.size
         )
