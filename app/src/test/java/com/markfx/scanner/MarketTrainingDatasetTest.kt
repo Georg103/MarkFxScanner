@@ -44,6 +44,16 @@ class MarketTrainingDatasetTest {
     }
 
     @Test
+    fun nonIncreasingTimestampDiscardsPreviousPendingSample() {
+        val dataset = MarketTrainingDataset()
+        dataset.observeAcceptedClose("A — S10", 1, 2000, 1.0, features)
+        val update = dataset.observeAcceptedClose("A — S10", 2, 1500, 1.1, features)
+        assertTrue(update.discardedPending)
+        assertFalse(update.resolved)
+        assertEquals(0, dataset.size())
+    }
+
+    @Test
     fun profileChangeDiscardsUnlabelledPendingSample() {
         val dataset = MarketTrainingDataset()
         dataset.observeAcceptedClose("A — S10", 1, 1000, 1.0, features)
