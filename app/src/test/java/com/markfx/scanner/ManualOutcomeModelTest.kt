@@ -13,6 +13,26 @@ class ManualOutcomeModelTest {
     }
 
     @Test
+    fun balancedValidationDoesNotCompareAgainstRawMajorityRate() {
+        val entries = (1L..100L).map { id ->
+            val win = id % 10L != 0L
+            val features = MutableList(MarketFeatureExtractor.FEATURE_COUNT) { 0f }
+            features[0] = if (win) 1f else -1f
+            ManualTradeJournal.Entry(
+                signalBoundaryId = id,
+                timestampMillis = id * 1_000L,
+                direction = SignalJournal.Direction.BUY,
+                outcome = if (win) ManualTradeJournal.Outcome.WIN else ManualTradeJournal.Outcome.LOSS,
+                features = features
+            )
+        }
+        val current = MutableList(MarketFeatureExtractor.FEATURE_COUNT) { 0f }.also { it[0] = 1f }
+        val result = ManualOutcomeModel.evaluate(entries, current, SignalJournal.Direction.BUY)
+        assertTrue(result.ready)
+        assertTrue(result.balancedAccuracy!! >= 0.52)
+    }
+
+    @Test
     fun validatesChronologicallySeparatedManualOutcomes() {
         val entries = (1L..100L).map { id ->
             val win = id % 2L == 0L
