@@ -71,6 +71,7 @@ class ManualOutcomeModelTest {
         val result = ManualOutcomeModel.evaluate(entries, current, SignalJournal.Direction.BUY)
         assertTrue(result.sampleCount >= 60)
         assertTrue(result.validationCount >= 20)
+        assertTrue(result.status.contains("исключено 10"))
         assertTrue(result.balancedAccuracy != null)
         assertTrue(result.ready)
         assertTrue(result.probabilityWin != null)
