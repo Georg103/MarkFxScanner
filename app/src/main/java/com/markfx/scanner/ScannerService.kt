@@ -771,12 +771,18 @@ class ScannerService : Service() {
                             }
                         val signalDiagnostics = "Индикаторы: ${boundaryIndicators?.signal ?: "нет данных"}; " +
                             "режим: ${boundaryRegime.regime}; свечной фильтр: ${boundaryOhlc.explanation}"
+                        val signalFeatures = if (acceptedClose && journalDirection != SignalJournal.Direction.NONE) {
+                            MarketFeatureExtractor.extract(boundaryEntries).let { snapshot ->
+                                if (snapshot.ready) snapshot.features.toList() else emptyList()
+                            }
+                        } else emptyList()
                         recordJournalEntry(
                             SignalJournal.Entry(
                                 candleBoundaryCount.toLong(),
                                 System.currentTimeMillis(),
                                 if (acceptedClose) journalDirection else SignalJournal.Direction.NONE,
-                                "$closeDecisionReason; $signalDiagnostics"
+                                "$closeDecisionReason; $signalDiagnostics",
+                                signalFeatures
                             )
                         )
                         if (acceptedClose && journalDirection != SignalJournal.Direction.NONE) {
@@ -1248,7 +1254,9 @@ class ScannerService : Service() {
                 val direction = runCatching {
                     SignalJournal.Direction.valueOf(item.optString("direction", "NONE"))
                 }.getOrDefault(SignalJournal.Direction.NONE)
-                signalJournal.add(SignalJournal.Entry(item.optLong("boundaryId"), item.optLong("timestampMillis"), direction, item.optString("reason", "")))
+                val featuresJson = item.optJSONArray("features")
+                val features = if (featuresJson == null) emptyList() else (0 until featuresJson.length()).map { index -> featuresJson.optDouble(index, Double.NaN).toFloat() }
+                signalJournal.add(SignalJournal.Entry(item.optLong("boundaryId"), item.optLong("timestampMillis"), direction, item.optString("reason", ""), features))
             }
         }
         signalJournal.sortBy { it.timestampMillis }
@@ -1265,6 +1273,7 @@ class ScannerService : Service() {
                 put("timestampMillis", item.timestampMillis)
                 put("direction", item.direction.name)
                 put("reason", item.reason)
+                put("features", JSONArray(item.features))
             })
         }
         journalPreferences().edit().putString("entries", array.toString()).apply()
@@ -1280,7 +1289,8 @@ class ScannerService : Service() {
                 manualTradeJournal.add(ManualTradeJournal.Entry(
                     item.optLong("signalBoundaryId"), item.optLong("timestampMillis"),
                     SignalJournal.Direction.valueOf(item.getString("direction")),
-                    ManualTradeJournal.Outcome.valueOf(item.getString("outcome"))
+                    ManualTradeJournal.Outcome.valueOf(item.getString("outcome")),
+                    item.optJSONArray("features")?.let { values -> (0 until values.length()).map { index -> values.optDouble(index, Double.NaN).toFloat() } } ?: emptyList()
                 ))
             }
         }.onFailure { manualTradeJournal.clear() }
@@ -1294,7 +1304,7 @@ class ScannerService : Service() {
             updateStatus("Результат для последнего сигнала уже записан. Дождись следующего BUY/SELL.")
             return
         }
-        val entry = ManualTradeJournal.Entry(lastSignal.boundaryId, System.currentTimeMillis(), lastSignal.direction, outcome)
+        val entry = ManualTradeJournal.Entry(lastSignal.boundaryId, System.currentTimeMillis(), lastSignal.direction, outcome, lastSignal.features)
         val updated = ManualTradeJournal.append(manualTradeJournal, entry)
         manualTradeJournal.clear()
         manualTradeJournal.addAll(updated)
@@ -1302,10 +1312,15 @@ class ScannerService : Service() {
         manualTradeJournal.forEach { item -> array.put(JSONObject().apply {
             put("signalBoundaryId", item.signalBoundaryId); put("timestampMillis", item.timestampMillis)
             put("direction", item.direction.name); put("outcome", item.outcome.name)
+            put("features", JSONArray(item.features))
         }) }
         manualTradePreferences().edit().putString("entries", array.toString()).apply()
         journalSummaryText?.text = buildJournalSummary()
-        updateStatus("Результат сохранён: ${entry.direction.name} • ${entry.outcome.name}.")
+        updateStatus(if (entry.features.size == MarketFeatureExtractor.FEATURE_COUNT) {
+            "Результат сохранён: ${entry.direction.name} • ${entry.outcome.name}. Снимок рынка привязан для последующей проверки модели."
+        } else {
+            "Результат сохранён: ${entry.direction.name} • ${entry.outcome.name}. Сигнал был без полного снимка признаков; в обучение он не попадёт."
+        })
     }
 
     private fun buildJournalSummary(): String {
