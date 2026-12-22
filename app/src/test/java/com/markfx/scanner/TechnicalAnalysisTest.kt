@@ -31,6 +31,10 @@ class TechnicalAnalysisTest {
         assertEquals(1.2345, result.ema21!!, 0.000001)
         assertEquals(0.0, result.macd!!, 0.000001)
         assertEquals(0.0, result.macdSignal!!, 0.000001)
+        assertEquals(TechnicalAnalysis.Signal.NONE, result.emaVote)
+        assertEquals(TechnicalAnalysis.Signal.NONE, result.macdVote)
+        assertEquals(TechnicalAnalysis.Signal.NONE, result.rsiVote)
+        assertEquals(TechnicalAnalysis.Signal.NONE, result.priceActionSignal)
     }
 
     @Test
@@ -57,6 +61,7 @@ class TechnicalAnalysisTest {
         assertTrue(result.ema9!! > result.ema21!!)
         // Two agreeing factors (EMA + RSI) are enough for a regular signal.
         assertEquals(TechnicalAnalysis.Signal.UP, result.signal)
+        assertEquals(TechnicalAnalysis.Signal.UP, result.rsiVote)
         assertTrue(result.macd!! <= result.macdSignal!!)
         assertTrue(result.explanation.contains("из 4 факторов"))
     }
@@ -73,6 +78,7 @@ class TechnicalAnalysisTest {
         assertTrue(result.ema9!! < result.ema21!!)
         // Two agreeing factors (EMA + RSI) are enough for a regular signal.
         assertEquals(TechnicalAnalysis.Signal.DOWN, result.signal)
+        assertEquals(TechnicalAnalysis.Signal.DOWN, result.rsiVote)
         assertTrue(result.macd!! >= result.macdSignal!!)
         assertTrue(result.explanation.contains("из 4 факторов"))
     }

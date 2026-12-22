@@ -1120,20 +1120,26 @@ class ScannerService : Service() {
         ) {
             listOf("Индикаторы: недостаточно данных (${closes.size}/35 закрытий)")
         } else {
-            val emaUp = indicators.ema9 > indicators.ema21
-            val emaDown = indicators.ema9 < indicators.ema21
-            val macdUp = indicators.macd > indicators.macdSignal
-            val macdDown = indicators.macd < indicators.macdSignal
-            val rsiUp = indicators.rsi14 > 52.0 && indicators.rsi14 <= 70.0
-            val rsiDown = indicators.rsi14 >= 30.0 && indicators.rsi14 < 48.0
-            val buyVotes = listOf(emaUp, macdUp, rsiUp).count { it }
-            val sellVotes = listOf(emaDown, macdDown, rsiDown).count { it }
+            val emaVote = indicators.emaVote
+            val macdVote = indicators.macdVote
+            val rsiVote = indicators.rsiVote
+            val priceVote = indicators.priceActionSignal
+            val buyVotes = listOf(emaVote, macdVote, rsiVote, priceVote)
+                .count { it == TechnicalAnalysis.Signal.UP }
+            val sellVotes = listOf(emaVote, macdVote, rsiVote, priceVote)
+                .count { it == TechnicalAnalysis.Signal.DOWN }
+            fun voteLabel(vote: TechnicalAnalysis.Signal): String = when (vote) {
+                TechnicalAnalysis.Signal.UP -> "BUY ✓"
+                TechnicalAnalysis.Signal.DOWN -> "SELL ✓"
+                TechnicalAnalysis.Signal.NONE -> "нейтрально"
+            }
             listOf(
-                "ДИАГНОСТИКА ГОЛОСОВ (по закрытым свечам)",
-                "EMA 9/21: ${when { emaUp -> "BUY ✓"; emaDown -> "SELL ✓"; else -> "нейтрально" }}",
-                "MACD: ${when { macdUp -> "BUY ✓"; macdDown -> "SELL ✓"; else -> "нейтрально" }}",
-                "RSI ${"%.1f".format(indicators.rsi14)}: ${when { rsiUp -> "BUY ✓"; rsiDown -> "SELL ✓"; else -> "нейтрально — голоса нет" }}",
-                "ИТОГО: BUY $buyVotes/3 • SELL $sellVotes/3",
+                "ДИАГНОСТИКА ГОЛОСОВ (те же правила, что у сигнала)",
+                "EMA 9/21: ${voteLabel(emaVote)}",
+                "MACD: ${voteLabel(macdVote)}",
+                "RSI ${"%.1f".format(indicators.rsi14)}: ${voteLabel(rsiVote)}",
+                "Движение цены: ${voteLabel(priceVote)}",
+                "ИТОГО: BUY $buyVotes/4 • SELL $sellVotes/4",
                 "EMA 9: ${"%.6f".format(indicators.ema9)} • EMA 21: ${"%.6f".format(indicators.ema21)}",
                 "MACD: ${"%.6f".format(indicators.macd)} • сигнал: ${"%.6f".format(indicators.macdSignal)}",
                 "Закрытых свечей: ${closes.size}"
