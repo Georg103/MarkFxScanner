@@ -99,6 +99,7 @@ class ScannerService : Service() {
     @Volatile private var priceScaleText = "ожидаем чтение ценовой шкалы"
     @Volatile private var priceScaleLevels: List<PriceScaleReader.PriceLevel> = emptyList()
     @Volatile private var priceScaleReadFrame = -1
+    private val priceScaleStability = PriceScaleStabilityTracker()
     @Volatile private var lastDetailsText = "Детали появятся после анализа кадра"
     @Volatile private var lastRenderedDetails = ""
     @Volatile private var priceOcrRunning = false
@@ -644,6 +645,7 @@ class ScannerService : Service() {
             "Отметок OCR: ${priceScaleLevels.size}; проверенных по порядку цены/Y: ${PriceScaleReader.validatedLevels(priceScaleLevels).size}\\n" +
             "Калибровка: ${if (PriceScaleReader.validatedLevels(priceScaleLevels).size >= 2) "порядок шкалы согласован, интерполяция возможна" else "шкала не подтверждена; цены свечей не рассчитываются"}\\n" +
             "Проверка шага шкалы: ${PriceScaleReader.spacingDiagnostic(priceScaleLevels)}\\n" +
+            "Повторяемость OCR: ${priceScaleStability.diagnostic()}\\n" +
             "Это подписи шкалы, не подтверждённая текущая цена\\n" +
             "OHLC: ${ohlc.message}; отклонено: ${ohlc.rejected}\\n" +
             "Кандидатов, совпавших в 3 кадрах: ${stableOhlc.size}\\n" +
@@ -844,6 +846,7 @@ class ScannerService : Service() {
                     priceOcrRunning = false
                     priceScaleLevels = levels
                     priceScaleReadFrame = priceReadFrame
+                    priceScaleStability.add(levels)
                     if (recognized != priceScaleText) {
                         priceScaleText = recognized
                         // Полный текст анализа обновится на следующем кадре;
@@ -1027,6 +1030,7 @@ class ScannerService : Service() {
         stableFrameCount = 0
         priceScaleLevels = emptyList()
         priceScaleReadFrame = -1
+        priceScaleStability.reset()
         priceScaleText = "ожидаем чтение шкалы для нового графика"
         loadClosedCandleHistory()
         loadSignalJournal()
