@@ -42,6 +42,38 @@ class PriceScaleReaderTest {
         ).isEmpty())
     }
 
+
+    @Test
+    fun flagsOnePriceScaleIntervalWithAnUnusualSlope() {
+        val levels = listOf(
+            level(1.1200, 100f),
+            level(1.1100, 200f),
+            level(1.0900, 300f),
+            level(1.0800, 400f)
+        )
+        assertTrue(PriceScaleReader.spacingDiagnostic(levels).contains("подозрительных интервалов"))
+        assertEquals(4, PriceScaleReader.validatedLevels(levels).size)
+    }
+
+    @Test
+    fun acceptsEvenPriceScaleSpacing() {
+        val levels = listOf(
+            level(1.1200, 100f),
+            level(1.1100, 200f),
+            level(1.1000, 300f),
+            level(1.0900, 400f)
+        )
+        assertTrue(PriceScaleReader.spacingDiagnostic(levels).contains("согласованным"))
+    }
+
+    @Test
+    fun spacingDiagnosticNeedsEnoughLevels() {
+        assertTrue(
+            PriceScaleReader.spacingDiagnostic(listOf(level(1.1, 100f), level(1.09, 200f)))
+                .contains("недостаточно")
+        )
+    }
+
     @Test
     fun interpolationUsesOnlyAdjacentLevelsNotExtrapolation() {
         val levels = listOf(

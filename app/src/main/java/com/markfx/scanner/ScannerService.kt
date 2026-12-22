@@ -643,6 +643,7 @@ class ScannerService : Service() {
             "Координаты отметок X/Y: ${priceScaleLevels.joinToString { "${it.x.toInt()}/${it.y.toInt()}" }}\\n" +
             "Отметок OCR: ${priceScaleLevels.size}; проверенных по порядку цены/Y: ${PriceScaleReader.validatedLevels(priceScaleLevels).size}\\n" +
             "Калибровка: ${if (PriceScaleReader.validatedLevels(priceScaleLevels).size >= 2) "порядок шкалы согласован, интерполяция возможна" else "шкала не подтверждена; цены свечей не рассчитываются"}\\n" +
+            "Проверка шага шкалы: ${PriceScaleReader.spacingDiagnostic(priceScaleLevels)}\\n" +
             "Это подписи шкалы, не подтверждённая текущая цена\\n" +
             "OHLC: ${ohlc.message}; отклонено: ${ohlc.rejected}\\n" +
             "Кандидатов, совпавших в 3 кадрах: ${stableOhlc.size}\\n" +

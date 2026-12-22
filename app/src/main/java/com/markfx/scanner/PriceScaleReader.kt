@@ -137,6 +137,34 @@ object PriceScaleReader {
         return result.takeIf { it.size >= 2 } ?: emptyList()
     }
 
+
+    /**
+     * Диагностика равномерности шкалы. OCR может дать монотонные цены,
+     * но ошибиться в одной цифре; такой интервал часто резко меняет наклон.
+     * Результат только предупреждает — не отключает интерполяцию автоматически.
+     */
+    fun spacingDiagnostic(levels: List<PriceLevel>): String {
+        val ordered = validatedLevels(levels)
+        if (ordered.size < 3) return "недостаточно отметок для проверки шага шкалы"
+        val slopes = ordered.zipWithNext().mapNotNull { (a, b) ->
+            val pixelDelta = b.y - a.y
+            val priceDelta = a.price - b.price
+            if (pixelDelta > 0f && priceDelta > 0.0 &&
+                pixelDelta.isFinite() && priceDelta.isFinite()
+            ) priceDelta / pixelDelta else null
+        }
+        if (slopes.size < 2) return "недостаточно интервалов для проверки шага шкалы"
+        val sorted = slopes.sorted()
+        val median = sorted[sorted.size / 2]
+        if (!median.isFinite() || median <= 0.0) return "шаг шкалы не удалось проверить"
+        val outliers = slopes.count { it > median * 4.0 || it < median * 0.25 }
+        return if (outliers == 0) {
+            "шаг ценовой шкалы выглядит согласованным"
+        } else {
+            "подозрительных интервалов шкалы: $outliers из ${slopes.size} (возможна ошибка OCR)"
+        }
+    }
+
     /** Переводит Y-пиксель в цену только внутри проверенного интервала шкалы. */
     fun priceAtY(y: Float, levels: List<PriceLevel>): Double? {
         val ordered = validatedLevels(levels)
