@@ -9,7 +9,8 @@ class SignalExplanationTest {
         rsi14 = 60.0, ema9 = 1.1010, ema21 = 1.1000,
         macd = 0.0004, macdSignal = 0.0002, macdHistogram = 0.0002,
         signal = TechnicalAnalysis.Signal.UP, explanation = "test bullish alignment",
-        emaVote = TechnicalAnalysis.Signal.UP, macdVote = TechnicalAnalysis.Signal.UP
+        emaVote = TechnicalAnalysis.Signal.UP, macdVote = TechnicalAnalysis.Signal.UP,
+        rsiVote = TechnicalAnalysis.Signal.UP
     )
 
     @Test
@@ -70,7 +71,8 @@ class SignalExplanationTest {
             rsi14 = 40.0, ema9 = 1.0990, ema21 = 1.1000,
             macd = -0.0004, macdSignal = -0.0002,
             signal = TechnicalAnalysis.Signal.DOWN, explanation = "test bearish alignment",
-            emaVote = TechnicalAnalysis.Signal.DOWN, macdVote = TechnicalAnalysis.Signal.DOWN
+            emaVote = TechnicalAnalysis.Signal.DOWN, macdVote = TechnicalAnalysis.Signal.DOWN,
+            rsiVote = TechnicalAnalysis.Signal.DOWN
         )
         val report = SignalExplanation.from(bearish, true)
         assertTrue(report.isActionable)
@@ -80,6 +82,15 @@ class SignalExplanationTest {
         assertTrue(report.supportingFactors.any { it.contains("RSI") })
     }
  
+    @Test
+    fun rsiInsideBroadNeutralBandIsNotReportedAsConfirmation() {
+        val borderline = bullishResult().copy(rsi14 = 51.0, rsiVote = TechnicalAnalysis.Signal.NONE)
+        val report = SignalExplanation.from(borderline, true)
+        assertTrue(report.isActionable)
+        assertFalse(report.supportingFactors.any { it.contains("RSI") })
+        assertTrue(report.opposingFactors.any { it.contains("RSI") })
+    }
+
     @Test
     fun neutralIndicatorVotesAreNotMisreportedAsConfirmation() {
         val neutralVotes = bullishResult().copy(

@@ -21,7 +21,8 @@ object TechnicalAnalysis {
         val explanation: String,
         val priceActionSignal: Signal = Signal.NONE,
         val emaVote: Signal = Signal.NONE,
-        val macdVote: Signal = Signal.NONE
+        val macdVote: Signal = Signal.NONE,
+        val rsiVote: Signal = Signal.NONE
     )
 
     fun analyze(closes: List<Double>): Result {
@@ -64,16 +65,23 @@ object TechnicalAnalysis {
         val isFlatMarket = priceRange <= flatTolerance
         val priceActionSignal = assessPriceAction(closes)
 
+        val rsiVote = when {
+            isFlatMarket -> Signal.NONE
+            rsi != null && rsi > 52.0 && rsi <= 70.0 -> Signal.UP
+            rsi != null && rsi >= 30.0 && rsi < 48.0 -> Signal.DOWN
+            else -> Signal.NONE
+        }
+
         val bullishVotes = if (isFlatMarket) 0 else listOf(
             emaUp,
             macdUp,
-            rsi != null && rsi > 52.0 && rsi <= 70.0,
+            rsiVote == Signal.UP,
             priceActionSignal == Signal.UP
         ).count { it }
         val bearishVotes = if (isFlatMarket) 0 else listOf(
             emaDown,
             macdDown,
-            rsi != null && rsi >= 30.0 && rsi < 48.0,
+            rsiVote == Signal.DOWN,
             priceActionSignal == Signal.DOWN
         ).count { it }
 
@@ -90,7 +98,7 @@ object TechnicalAnalysis {
         }
         return Result(rsi, ema9, ema21, macd, macdSignal, histogram, signal, explanation, priceActionSignal,
             when { emaUp -> Signal.UP; emaDown -> Signal.DOWN; else -> Signal.NONE },
-            when { macdUp -> Signal.UP; macdDown -> Signal.DOWN; else -> Signal.NONE })
+            when { macdUp -> Signal.UP; macdDown -> Signal.DOWN; else -> Signal.NONE }, rsiVote)
     }
 
     /** Оценивает пять последних изменений; одиночный скачок не считается устойчивой структурой. */

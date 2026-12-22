@@ -79,7 +79,6 @@ object SignalExplanation {
         support.addAll(marketContext.supportingFactors)
         oppose.addAll(marketContext.opposingFactors)
         val rsi = result.rsi14
-        val isBuy = proposedDirection == TechnicalAnalysis.Signal.UP
 
         if (proposedDirection != TechnicalAnalysis.Signal.NONE) {
             // Match the exact deadband-filtered votes used by TechnicalAnalysis.
@@ -91,7 +90,7 @@ object SignalExplanation {
             if (macdAligned) support.add("MACD подтверждает направление импульса")
             else oppose.add("MACD не подтверждает направление импульса")
 
-            val rsiAligned = if (isBuy) rsi in 50.0..70.0 else rsi in 30.0..50.0
+            val rsiAligned = result.rsiVote == proposedDirection
             val rsiExtreme = if (isBuy) rsi >= 70.0 else rsi <= 30.0
             val priceActionAligned = result.priceActionSignal == proposedDirection
             if (priceActionAligned) support.add("Движение последних закрытий подтверждает направление")
