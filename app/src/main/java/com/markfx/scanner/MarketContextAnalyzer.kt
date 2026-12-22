@@ -97,8 +97,15 @@ object MarketContextAnalyzer {
         support: MutableList<String>, oppose: MutableList<String>): String {
         val ranges = c.map { it.high - it.low }
         val recent = ranges.takeLast(3).average()
-        val baseline = ranges.dropLast(3).takeLast(10).average()
-        if (!baseline.isFinite() || baseline <= 0.0) return "Не оценена"
+        // A single oversized candle in the reference window must not inflate
+        // the baseline and conceal a fresh volatility expansion.
+        val baselineRanges = ranges.dropLast(3).takeLast(10).filter { it.isFinite() && it > 0.0 }.sorted()
+        if (baselineRanges.isEmpty()) return "Не оценена"
+        val middle = baselineRanges.size / 2
+        val baseline = if (baselineRanges.size % 2 == 0) {
+            (baselineRanges[middle - 1] + baselineRanges[middle]) / 2.0
+        } else baselineRanges[middle]
+        if (!recent.isFinite() || !baseline.isFinite() || baseline <= 0.0) return "Не оценена"
         val ratio = recent / baseline
         val net = c.takeLast(3).sumOf { it.close - it.open }
         val move = when { net > 0.0 -> TechnicalAnalysis.Signal.UP

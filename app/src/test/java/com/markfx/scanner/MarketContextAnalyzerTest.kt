@@ -65,4 +65,26 @@ class MarketContextAnalyzerTest {
         assertTrue(result.opposingFactors.isEmpty())
         assertTrue(result.structure.contains("Недостаточно"))
     }
+    @Test fun isolatedOldRangeSpikeDoesNotHideNewVolatilityExpansion() {
+        val entries = (0 until 12).map { i ->
+            val midpoint = 10.0 + i * 0.1
+            val range = when {
+                i == 2 -> 3.0
+                i >= 9 -> 1.2
+                else -> 0.5
+            }
+            val open = midpoint - 0.1
+            val close = midpoint + 0.1
+            ClosedCandleHistory.Entry(
+                i + 1L,
+                OHLCRecognizer.Candle(i, open, midpoint + range / 2.0,
+                    midpoint - range / 2.0, close, "бычья"),
+                3
+            )
+        }
+        val result = MarketContextAnalyzer.analyze(entries, TechnicalAnalysis.Signal.UP)
+        assertTrue(result.volatility.contains("РЕЗКИЙ ВСПЛЕСК"))
+        assertTrue(result.opposingFactors.any { it.contains("всплеск волатильности") })
+    }
+
 }
