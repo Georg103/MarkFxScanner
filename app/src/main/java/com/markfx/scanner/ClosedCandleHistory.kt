@@ -33,7 +33,6 @@ class ClosedCandleHistory(
         priceScaleValidated: Boolean
     ): Boolean {
         if (boundaryId <= lastBoundaryId) return false
-        lastBoundaryId = boundaryId
         val candle = candidate ?: return false
         if (!priceScaleValidated || stableFrames < requiredStableFrames) return false
         if (candle.open <= 0.0 || candle.high <= 0.0 ||
@@ -50,6 +49,10 @@ class ClosedCandleHistory(
         )
         lastQualitySummary = quality.summary
         if (!quality.valid) return false
+        // Mark a boundary consumed only after a valid candle is accepted.
+        // An early OCR miss/unstable frame can then be retried at this boundary;
+        // once a newer boundary is accepted, older ones remain rejected.
+        lastBoundaryId = boundaryId
         entries.addLast(Entry(boundaryId, candle, stableFrames))
         while (entries.size > capacity) entries.removeFirst()
         return true

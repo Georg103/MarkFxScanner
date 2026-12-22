@@ -23,6 +23,24 @@ class ClosedCandleHistoryTest {
     }
 
     @Test
+    fun retriesSameBoundaryAfterMissingOrUnstableRecognition() {
+        val history = ClosedCandleHistory()
+        assertFalse(history.record(1L, null, 3, true))
+        assertFalse(history.record(1L, bullish(), 2, true))
+        assertTrue(history.record(1L, bullish(), 3, true))
+        assertEquals(1, history.size())
+        assertFalse(history.record(1L, bullish(), 3, true))
+    }
+
+    @Test
+    fun retriesSameBoundaryAfterMalformedOhlcIsCorrected() {
+        val history = ClosedCandleHistory()
+        assertFalse(history.record(1L, bullish().copy(high = 1.1005), 3, true))
+        assertTrue(history.record(1L, bullish(), 3, true))
+        assertEquals(1, history.size())
+    }
+
+    @Test
     fun rejectsInvalidOhlcAndUnknownDirection() {
         val history = ClosedCandleHistory()
         assertFalse(history.record(1, bullish().copy(high = 1.1005), 3, true))
