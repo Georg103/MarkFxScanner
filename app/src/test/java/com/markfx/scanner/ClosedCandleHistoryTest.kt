@@ -31,6 +31,28 @@ class ClosedCandleHistoryTest {
     }
 
     @Test
+    fun analysisUsesOnlyContinuousTailAfterMissedBoundary() {
+        val history = ClosedCandleHistory()
+        assertTrue(history.record(1L, bullish(), 3, true))
+        assertTrue(history.record(2L, bullish().copy(close = 1.1012, high = 1.1020), 3, true))
+        assertTrue(history.record(4L, bullish().copy(close = 1.1014, high = 1.1020), 3, true))
+        assertTrue(history.record(5L, bullish().copy(close = 1.1016, high = 1.1020), 3, true))
+
+        assertEquals(4, history.snapshot().size())
+        assertEquals(listOf(4L, 5L), history.analysisSnapshot().map { it.boundaryId })
+        assertEquals(listOf(1.1014, 1.1016), history.closes())
+    }
+
+    @Test
+    fun continuousHistoryRemainsAvailableForAnalysis() {
+        val history = ClosedCandleHistory()
+        for (boundary in 1L..40L) {
+            assertTrue(history.record(boundary, bullish(), 3, true))
+        }
+        assertEquals(40, history.analysisSnapshot().size())
+    }
+
+    @Test
     fun keepsNewestClosesWithinCapacity() {
         val history = ClosedCandleHistory(capacity = 35)
         for (boundary in 1L..40L) {

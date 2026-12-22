@@ -70,8 +70,25 @@ class ClosedCandleHistory(
         }
     }
 
+    /**
+     * Возвращает только непрерывный хвост истории. Пропущенная граница означает,
+     * что между двумя сохранёнными свечами неизвестно движение рынка.
+     */
     @Synchronized
-    fun closes(): List<Double> = entries.map { it.candle.close }
+    fun analysisSnapshot(): List<Entry> {
+        val ordered = entries.toList()
+        if (ordered.isEmpty()) return emptyList()
+        var start = ordered.lastIndex
+        while (start > 0 &&
+            ordered[start].boundaryId == ordered[start - 1].boundaryId + 1L
+        ) {
+            start--
+        }
+        return ordered.subList(start, ordered.size)
+    }
+
+    @Synchronized
+    fun closes(): List<Double> = analysisSnapshot().map { it.candle.close }
 
     @Synchronized
     fun size(): Int = entries.size

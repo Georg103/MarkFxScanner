@@ -119,7 +119,7 @@ class ScannerService : Service() {
 
     /** Пересчёт сигнала только после подтверждённого закрытия или загрузки профиля. */
     private fun refreshClosedSignalSnapshot() {
-        val entries = closedCandleHistory.snapshot()
+        val entries = closedCandleHistory.analysisSnapshot()
         val closes = entries.map { it.candle.close }
         val regime = MarketRegimeAnalyzer.analyze(entries)
         val report = SignalExplanation.from(
@@ -541,7 +541,7 @@ class ScannerService : Service() {
         if (cachedClosedSignalReport == null || cachedClosedSignalState == null) {
             refreshClosedSignalSnapshot()
         }
-        val signalEntries = closedCandleHistory.snapshot()
+        val signalEntries = closedCandleHistory.analysisSnapshot()
         val regimeAssessment = MarketRegimeAnalyzer.analyze(signalEntries)
         val ohlcAssessment = OhlcSignalFilter.assess(
             signalEntries,
@@ -710,7 +710,7 @@ class ScannerService : Service() {
                                 signalOutcomeAudit.resolveAtClose(candleBoundaryCount.toLong(), System.currentTimeMillis(), close)
                                 persistSignalOutcomeAudit()
                                 candleCloseHistory.record(candleBoundaryCount.toLong(), close)
-                                val featureSnapshot = MarketFeatureExtractor.extract(closedCandleHistory.snapshot())
+                                val featureSnapshot = MarketFeatureExtractor.extract(closedCandleHistory.analysisSnapshot())
                                 marketTrainingDataset.observeAcceptedClose(
                                     profile = activeChartProfile,
                                     boundaryId = candleBoundaryCount.toLong(),
