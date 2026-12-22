@@ -47,6 +47,19 @@ class SignalPresentationTest {
     }
 
     @Test
+    fun signalExpiresAfterShortEntryWindow() {
+        val fresh = SignalPresentation.create(
+            report(true, "BUY: test"), true, 4L, 100, 148, maxAgeFrames = 48
+        )
+        val expired = SignalPresentation.create(
+            report(true, "BUY: test"), true, 4L, 100, 149, maxAgeFrames = 48
+        )
+        assertEquals(SignalPresentation.Direction.BUY, fresh.direction)
+        assertEquals(SignalPresentation.Direction.NONE, expired.direction)
+        assertTrue(expired.explanation.contains("устарели"))
+    }
+
+    @Test
     fun noSignalIsNeverActionableEvent() {
         val state = SignalPresentation.create(report(false, "НЕТ СИГНАЛА"), true, 1L, 5, 5)
         assertFalse(SignalPresentation.isNewActionable(null, state))

@@ -588,7 +588,7 @@ class ScannerService : Service() {
                 regime = regimeAssessment,
                 candleEntries = signalEntries
             )
-        val signalState = cachedClosedSignalState
+        val cachedState = cachedClosedSignalState
             ?: SignalPresentation.create(
                 signalReport,
                 validatedCloses.size >= 35,
@@ -596,6 +596,17 @@ class ScannerService : Service() {
                 frameCount,
                 frameCount
             )
+        // Re-evaluate freshness on every analyzed frame. A state cached at candle
+        // close must not remain actionable throughout the next 10-second candle.
+        // 48 captured frames are approximately two seconds at a 24 fps source.
+        val signalState = SignalPresentation.create(
+            signalReport,
+            validatedCloses.size >= 35,
+            cachedState.boundaryId,
+            cachedState.sourceFrame,
+            frameCount,
+            maxAgeFrames = 48
+        )
         val indicatorSummary = if (indicators.rsi14 == null || indicators.ema9 == null ||
             indicators.ema21 == null || indicators.macd == null ||
             indicators.macdSignal == null || indicators.macdHistogram == null

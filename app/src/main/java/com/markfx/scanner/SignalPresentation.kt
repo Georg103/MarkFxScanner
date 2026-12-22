@@ -22,7 +22,7 @@ object SignalPresentation {
         boundaryId: Long,
         sourceFrame: Int,
         currentFrame: Int,
-        maxAgeFrames: Int = 90
+        maxAgeFrames: Int = 48
     ): State {
         val fresh = sourceFrame >= 0 && currentFrame >= sourceFrame &&
             currentFrame - sourceFrame <= maxAgeFrames
