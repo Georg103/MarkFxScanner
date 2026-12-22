@@ -79,6 +79,7 @@ object SignalExplanation {
         support.addAll(marketContext.supportingFactors)
         oppose.addAll(marketContext.opposingFactors)
         val rsi = result.rsi14
+        val isBuy = proposedDirection == TechnicalAnalysis.Signal.UP
 
         if (proposedDirection != TechnicalAnalysis.Signal.NONE) {
             // Match the exact deadband-filtered votes used by TechnicalAnalysis.
