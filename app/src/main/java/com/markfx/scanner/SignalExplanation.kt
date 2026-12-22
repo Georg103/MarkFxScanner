@@ -78,14 +78,13 @@ object SignalExplanation {
         // Structure, volatility, patterns and nearby levels contribute soft evidence only.
         support.addAll(marketContext.supportingFactors)
         oppose.addAll(marketContext.opposingFactors)
-        val bullish = result.ema9 > result.ema21
-        val macdBullish = result.macd > result.macdSignal
         val rsi = result.rsi14
-        val isBuy = proposedDirection == TechnicalAnalysis.Signal.UP
 
         if (proposedDirection != TechnicalAnalysis.Signal.NONE) {
-            val emaAligned = if (isBuy) bullish else !bullish
-            val macdAligned = if (isBuy) macdBullish else !macdBullish
+            // Match the exact deadband-filtered votes used by TechnicalAnalysis.
+            // Neutral EMA/MACD values are not directional confirmation.
+            val emaAligned = result.emaVote == proposedDirection
+            val macdAligned = result.macdVote == proposedDirection
             if (emaAligned) support.add("EMA 9 и EMA 21 подтверждают направление сигнала")
             else oppose.add("EMA 9 и EMA 21 не подтверждают направление сигнала")
             if (macdAligned) support.add("MACD подтверждает направление импульса")
