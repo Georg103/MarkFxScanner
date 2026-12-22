@@ -41,6 +41,24 @@ class MarketContextAnalyzerTest {
         assertTrue(result.supportingFactors.any { it.contains("рядом с локальной поддержкой") })
     }
 
+    @Test fun extremeVolatilityExpansionIsRiskWarningEvenWhenDirectionAligns() {
+        val entries = (0 until 12).map { i ->
+            val midpoint = 10.0 + i * 0.1
+            val halfRange = if (i >= 9) 1.5 else 0.5
+            val open = midpoint - 0.1
+            val close = midpoint + 0.1
+            ClosedCandleHistory.Entry(
+                i + 1L,
+                OHLCRecognizer.Candle(i, open, midpoint + halfRange, midpoint - halfRange, close, "бычья"),
+                3
+            )
+        }
+        val result = MarketContextAnalyzer.analyze(entries, TechnicalAnalysis.Signal.UP)
+        assertTrue(result.volatility.contains("РЕЗКИЙ ВСПЛЕСК"))
+        assertTrue(result.opposingFactors.any { it.contains("всплеск волатильности") })
+        assertTrue(result.supportingFactors.none { it.contains("Волатильность расширяется") })
+    }
+
     @Test fun insufficientHistoryDoesNotCreateDirectionalEvidence() {
         val result = MarketContextAnalyzer.analyze(emptyList(), TechnicalAnalysis.Signal.UP)
         assertTrue(result.supportingFactors.isEmpty())

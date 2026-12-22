@@ -103,6 +103,13 @@ object MarketContextAnalyzer {
         val net = c.takeLast(3).sumOf { it.close - it.open }
         val move = when { net > 0.0 -> TechnicalAnalysis.Signal.UP
             net < 0.0 -> TechnicalAnalysis.Signal.DOWN else -> TechnicalAnalysis.Signal.NONE }
+        if (ratio >= 2.0) {
+            // A volatility shock is a risk warning even when the last candles
+            // point in the proposed direction. It remains soft evidence: do not
+            // suppress the signal solely because the market became unusually fast.
+            oppose.add("Резкий всплеск волатильности — повышен риск резких колебаний и проскальзывания")
+            return "РЕЗКИЙ ВСПЛЕСК ${"%.2f".format(java.util.Locale.US, ratio)}x"
+        }
         if (ratio >= 1.35) {
             if (move == direction) support.add("Волатильность расширяется в направлении сигнала")
             else oppose.add("Волатильность выросла без подтверждения направления")
