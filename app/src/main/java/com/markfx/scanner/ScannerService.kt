@@ -694,9 +694,9 @@ class ScannerService : Service() {
                             currentFrame = timerReadFrame
                         )
                         lastLifecycleDecision = if (lifecycleDecision.accepted) {
-                            "SHADOW PASS: ${lifecycleDecision.reason}"
+                            "LIFECYCLE PASS: ${lifecycleDecision.reason}"
                         } else {
-                            "SHADOW REJECT: ${lifecycleDecision.reason}"
+                            "LIFECYCLE REJECT: ${lifecycleDecision.reason}"
                         }
                         // Lifecycle — обязательный допуск, а не только диагностический shadow-check.
                         // История и индикаторы получают закрытие только после всех проверок guard.
