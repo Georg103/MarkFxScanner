@@ -1145,7 +1145,9 @@ class ScannerService : Service() {
                 "Закрытых свечей: ${closes.size}"
             )
         }
-        val historyEntries = closedCandleHistory.snapshot()
+        // Keep ML input on the same uninterrupted candle suffix as indicators/signals.
+        // Missing timer boundaries must not make non-adjacent closes look consecutive.
+        val historyEntries = closedCandleHistory.analysisSnapshot()
         val marketFeatures = MarketFeatureExtractor.extract(historyEntries)
         val featureLines = if (!marketFeatures.ready) {
             listOf("РЫНОЧНЫЕ ПРИЗНАКИ: ожидание данных (${marketFeatures.candleCount}/${MarketFeatureExtractor.MIN_CANDLES})")
