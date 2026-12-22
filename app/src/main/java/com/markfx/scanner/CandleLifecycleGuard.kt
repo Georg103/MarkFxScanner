@@ -43,7 +43,6 @@ class CandleLifecycleGuard(
         currentFrame: Int
     ): Decision {
         if (boundaryId <= lastBoundaryId) return Decision(false, "повторный/старый boundaryId")
-        lastBoundaryId = boundaryId
 
         val expectedPeriod = timeframeSeconds(timerTimeframe)
             ?: return Decision(false, "неизвестный таймфрейм таймера")
@@ -84,6 +83,10 @@ class CandleLifecycleGuard(
         ) {
             return Decision(false, "нарушены числовые инварианты OHLC")
         }
+
+        // Consume the boundary only after every validation succeeds.
+        // Failed OCR/scale/OHLC attempts may be retried on the same boundary.
+        lastBoundaryId = boundaryId
         return Decision(true, "проверки lifecycle пройдены")
     }
 

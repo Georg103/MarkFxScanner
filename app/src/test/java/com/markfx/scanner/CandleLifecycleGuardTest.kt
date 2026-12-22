@@ -57,6 +57,23 @@ class CandleLifecycleGuardTest {
         assertFalse(guard.validate(3, "S10", 10, candidate(validated = false), 105).accepted)
     }
 
+    @Test fun retriesSameBoundaryAfterMissingOrUnstableCandidate() {
+        val guard = CandleLifecycleGuard()
+        assertFalse(guard.validate(7, "S10", 10, candidate(candle = null), 105).accepted)
+        assertFalse(guard.validate(7, "S10", 10, candidate(stableFrames = 2), 105).accepted)
+        assertTrue(guard.validate(7, "S10", 10, candidate(), 105).accepted)
+        assertFalse(guard.validate(7, "S10", 10, candidate(), 105).accepted)
+    }
+
+    @Test fun retriesSameBoundaryAfterInvalidOhlcIsCorrected() {
+        val guard = CandleLifecycleGuard()
+        val invalid = OHLCRecognizer.Candle(
+            100, 1.1000, 1.1005, 1.0990, 1.1010, "бычья"
+        )
+        assertFalse(guard.validate(9, "S10", 10, candidate(candle = invalid), 105).accepted)
+        assertTrue(guard.validate(9, "S10", 10, candidate(), 105).accepted)
+    }
+
     @Test fun rejectsInvalidOhlcAndUnknownTimeframe() {
         val invalid = OHLCRecognizer.Candle(
             100, 1.1000, 1.1005, 1.0990, 1.1010, "бычья"
