@@ -69,7 +69,12 @@ object MarketFeatureExtractor {
         val upperWick = last.high - maxOf(last.open, last.close)
         val lowerWick = minOf(last.open, last.close) - last.low
         val priorRanges = candles.dropLast(1).takeLast(14).map { it.high - it.low }
-        val averageRange = priorRanges.average().coerceAtLeast(1e-12)
+        val averageRange = when {
+            priorRanges.isEmpty() -> 1e-12
+            priorRanges.size % 2 == 0 ->
+                (priorRanges[priorRanges.size / 2 - 1] + priorRanges[priorRanges.size / 2]) / 2.0
+            else -> priorRanges[priorRanges.size / 2]
+        }.coerceAtLeast(1e-12)
         val closeLocation = ((last.close - last.low) / candleRange).coerceIn(0.0, 1.0)
 
         val values = doubleArrayOf(

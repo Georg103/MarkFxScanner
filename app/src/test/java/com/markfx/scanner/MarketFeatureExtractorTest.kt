@@ -50,6 +50,24 @@ class MarketFeatureExtractorTest {
     }
 
     @Test
+    fun oldRangeSpikeDoesNotHideCurrentExpansionFeature() {
+        val entries = candles().toMutableList()
+        val spike = entries[50]
+        entries[50] = spike.copy(candle = spike.candle.copy(
+            high = spike.candle.high + 5.0,
+            low = spike.candle.low - 5.0
+        ))
+        val last = entries.last()
+        entries[entries.lastIndex] = last.copy(candle = last.candle.copy(
+            high = maxOf(last.candle.open, last.candle.close) + 1.0,
+            low = minOf(last.candle.open, last.candle.close) - 1.0
+        ))
+        val snapshot = MarketFeatureExtractor.extract(entries)
+        assertTrue(snapshot.ready)
+        assertTrue("range expansion should use robust median", snapshot.features[15] > 0.8f)
+    }
+
+    @Test
     fun invalidOhlcNeverProducesReadySnapshot() {
         val invalid = candles().toMutableList()
         val original = invalid.last()

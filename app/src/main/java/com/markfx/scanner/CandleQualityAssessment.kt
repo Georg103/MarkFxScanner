@@ -22,7 +22,11 @@ object CandleQualityAssessment {
 
     private fun baselineRange(ranges: List<Double>): Double? {
         val sorted = ranges.filter { it.isFinite() && it > 0.0 }.sorted()
-        return if (sorted.size >= 8) sorted[sorted.size / 2] else null
+        if (sorted.size < 8) return null
+        val middle = sorted.size / 2
+        return if (sorted.size % 2 == 0) {
+            (sorted[middle - 1] + sorted[middle]) / 2.0
+        } else sorted[middle]
     }
 
     fun assess(
@@ -52,10 +56,10 @@ object CandleQualityAssessment {
         // Сравниваем открытие с закрытием только непосредственно предыдущей свечи.
         // Большой разрыв может быть реальным рыночным гэпом, поэтому это лишь диагностика.
         if (previousClose != null && previousClose.isFinite() && previousClose > 0.0) {
-            val baselineRange = baselineRange(previousRanges)
+            val typicalRange = baselineRange(previousRanges)
             val gap = abs(candle.open - previousClose)
             val threshold = maxOf(
-                baselineRange?.times(2.5) ?: 0.0,
+                typicalRange?.times(2.5) ?: 0.0,
                 abs(previousClose) * 0.00005
             )
             if (gap > threshold) warnings += "разрыв открытия относительно предыдущего закрытия"
@@ -68,9 +72,8 @@ object CandleQualityAssessment {
             warnings += "тень намного больше тела"
         }
 
-        val baseline = previousRanges.filter { it.isFinite() && it > 0.0 }.sorted()
-        if (baseline.size >= 8) {
-            val median = baseline[baseline.size / 2]
+        val median = baselineRange(previousRanges)
+        if (median != null) {
             if (range > median * 8.0) warnings += "диапазон резко больше недавней медианы"
             if (range < median * 0.08) warnings += "диапазон необычно мал относительно недавней медианы"
         }
