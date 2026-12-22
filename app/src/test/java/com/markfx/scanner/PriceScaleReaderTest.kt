@@ -48,8 +48,8 @@ class PriceScaleReaderTest {
         val levels = listOf(
             level(1.1200, 100f),
             level(1.1100, 200f),
-            level(1.0900, 300f),
-            level(1.0800, 400f)
+            level(1.0500, 300f),
+            level(1.0400, 400f)
         )
         assertTrue(PriceScaleReader.spacingDiagnostic(levels).contains("подозрительных интервалов"))
         assertEquals(4, PriceScaleReader.validatedLevels(levels).size)
