@@ -28,8 +28,13 @@ object MarketRegimeAnalyzer {
         val bullish = candles.count { it.close > it.open }.toDouble() / WINDOW
         val bearish = candles.count { it.close < it.open }.toDouble() / WINDOW
         val ranges = candles.map { it.high - it.low }
-        val avgRange = ranges.average().coerceAtLeast(1e-12)
-        val lastRangeRatio = ranges.last() / avgRange
+        // Median range is robust to a single abnormal candle in the 20-candle window.
+        val sortedRanges = ranges.filter { it.isFinite() && it > 0.0 }.sorted()
+        val middleRange = sortedRanges.size / 2
+        val typicalRange = if (sortedRanges.isEmpty()) 1e-12 else if (sortedRanges.size % 2 == 0) {
+            (sortedRanges[middleRange - 1] + sortedRanges[middleRange]) / 2.0
+        } else sortedRanges[middleRange]
+        val lastRangeRatio = ranges.last() / typicalRange.coerceAtLeast(1e-12)
         val direction = closes.last() - closes.first()
         // On very short candles, normal noise often produces efficiency below 0.20.
         // Confirm a range only when movement is extremely inefficient AND candle flow is balanced.

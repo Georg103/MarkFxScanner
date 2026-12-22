@@ -43,4 +43,26 @@ class MarketRegimeAnalyzerTest {
         assertEquals(MarketRegimeAnalyzer.Regime.INSUFFICIENT, result.regime)
         assertTrue(result.explanation.contains("10/20"))
     }
+    @Test fun lastCandleExpansionIsMeasuredAgainstMedianNotSpikeInflatedMean() {
+        val entries = (0 until 20).map { i ->
+            val midpoint = 1.1000 + i * 0.00001
+            val halfRange = when {
+                i == 4 -> 0.010
+                i == 19 -> 0.0015
+                else -> 0.0005
+            }
+            val open = midpoint - 0.0001
+            val close = midpoint + 0.0001
+            ClosedCandleHistory.Entry(
+                i + 1L,
+                OHLCRecognizer.Candle(i, open, midpoint + halfRange,
+                    midpoint - halfRange, close, "бычья"),
+                3
+            )
+        }
+        val result = MarketRegimeAnalyzer.analyze(entries)
+        assertTrue((result.averageRangeRatio ?: 0.0) > 2.0)
+        assertTrue(result.explanation.contains("резко шире среднего диапазона"))
+    }
+
 }
