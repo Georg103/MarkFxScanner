@@ -47,12 +47,21 @@ object TechnicalAnalysis {
         val histogram = macd - macdSignal
 
         val recentChanges = closes.takeLast(15).zipWithNext { a, b -> kotlin.math.abs(b - a) }
-        val averageMove = recentChanges.average().takeIf { it.isFinite() } ?: 0.0
+        // Use the typical move rather than the mean: one OCR spike or genuine
+        // shock candle must not inflate both deadbands and silence every vote.
+        val sortedMoves = recentChanges.filter { it.isFinite() }.sorted()
+        val middleMove = sortedMoves.size / 2
+        val typicalMove = when {
+            sortedMoves.isEmpty() -> 0.0
+            sortedMoves.size % 2 == 0 ->
+                (sortedMoves[middleMove - 1] + sortedMoves[middleMove]) / 2.0
+            else -> sortedMoves[middleMove]
+        }
         val priceFloor = kotlin.math.abs(closes.last()) * 1e-10
         // EMA/MACD can differ by tiny amounts in a flat or noisy market.
         // Such near-zero differences are neutral, not directional votes.
-        val emaDeadband = maxOf(averageMove * 0.25, priceFloor)
-        val macdDeadband = maxOf(averageMove * 0.08, priceFloor * 0.1)
+        val emaDeadband = maxOf(typicalMove * 0.25, priceFloor)
+        val macdDeadband = maxOf(typicalMove * 0.08, priceFloor * 0.1)
         val emaGap = ema9 - ema21
         val emaUp = emaGap > emaDeadband
         val emaDown = emaGap < -emaDeadband

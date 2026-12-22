@@ -98,6 +98,23 @@ class TechnicalAnalysisTest {
     }
 
     @Test
+    fun isolatedLargeCloseJumpDoesNotInflateIndicatorDeadbands() {
+        val closes = mutableListOf(1.10000)
+        repeat(70) { index ->
+            val change = if (index % 2 == 0) 0.00020 else -0.00010
+            closes.add(closes.last() + change)
+        }
+        // A single unusually large move should not redefine the typical
+        // movement scale used to judge EMA and MACD significance.
+        closes.add(closes.last() + 0.05)
+
+        val result = TechnicalAnalysis.analyze(closes)
+
+        assertEquals(TechnicalAnalysis.Signal.UP, result.emaVote)
+        assertEquals(TechnicalAnalysis.Signal.UP, result.signal)
+    }
+
+    @Test
     fun alternatingPriceActionRemainsNeutral() {
         val closes = mutableListOf(1.10000)
         repeat(60) { index ->
