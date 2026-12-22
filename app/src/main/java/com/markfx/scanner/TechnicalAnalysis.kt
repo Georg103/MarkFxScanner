@@ -88,7 +88,9 @@ object TechnicalAnalysis {
             Signal.NONE -> if (isFlatMarket) "Боковой рынок: заметного движения цены нет, сигнал пропущен" else
                 "Недостаточно согласованных факторов: BUY $bullishVotes/4, SELL $bearishVotes/4; нужно минимум 2"
         }
-        return Result(rsi, ema9, ema21, macd, macdSignal, histogram, signal, explanation, priceActionSignal,\n            when { emaUp -> Signal.UP; emaDown -> Signal.DOWN; else -> Signal.NONE },\n            when { macdUp -> Signal.UP; macdDown -> Signal.DOWN; else -> Signal.NONE })
+        return Result(rsi, ema9, ema21, macd, macdSignal, histogram, signal, explanation, priceActionSignal,
+            when { emaUp -> Signal.UP; emaDown -> Signal.DOWN; else -> Signal.NONE },
+            when { macdUp -> Signal.UP; macdDown -> Signal.DOWN; else -> Signal.NONE })
     }
 
     /** Оценивает пять последних изменений; одиночный скачок не считается устойчивой структурой. */
