@@ -82,47 +82,59 @@ object OHLCRecognizer {
         }
 
         val bodies = mutableListOf<Body>()
-        val remaining = runs.toMutableList()
-        while (remaining.isNotEmpty()) {
-            val seed = remaining.removeAt(0)
-            val cluster = mutableListOf(seed)
-            var lastY = seed.y
-            var minX = seed.left
-            var maxX = seed.right
-            var changed = true
-            while (changed) {
-                changed = false
-                val iterator = remaining.iterator()
-                while (iterator.hasNext()) {
-                    val candidate = iterator.next()
-                    if (candidate.direction != seed.direction || candidate.y - lastY !in 1..2) continue
-                    // Все строки тела должны оставаться около одной вертикальной оси.
-                    // Проверяем перекрытие с исходной строкой, а не с расширяющейся
-                    // общей рамкой: это не даёт цепочке соседних объектов слиться в одну свечу.
-                    val overlap = minOf(seed.right, candidate.right) - maxOf(seed.left, candidate.left) + 1
-                    val minWidth = minOf(seed.width, candidate.width)
-                    val aligned = abs(candidate.center - seed.center) <= 3
-                    if (aligned && overlap >= maxOf(2, (minWidth * 0.45f).toInt())) {
-                        cluster.add(candidate)
-                        lastY = candidate.y
-                        minX = minOf(minX, candidate.left)
-                        maxX = maxOf(maxX, candidate.right)
-                        iterator.remove()
-                        changed = true
-                    }
-                }
-            }
-            val ys = cluster.map { it.y }.sorted()
+        // Runs are emitted in ascending Y order. Expire clusters after two rows,
+        // avoiding repeated scans of every remaining run on large phone screenshots.
+        data class ActiveBody(
+            val seed: RowRun,
+            val ys: MutableList<Int> = mutableListOf(seed.y),
+            val centers: MutableList<Int> = mutableListOf(seed.center),
+            var lastY: Int = seed.y,
+            var minX: Int = seed.left,
+            var maxX: Int = seed.right
+        )
+        val active = mutableListOf<ActiveBody>()
+
+        fun finishBody(cluster: ActiveBody) {
+            val ys = cluster.ys
             val bodyHeight = ys.last() - ys.first() + 1
             val fill = ys.size.toFloat() / bodyHeight
-            val centers = cluster.map { it.center }.sorted()
+            val centers = cluster.centers.sorted()
             val centerX = centers[centers.size / 2]
             if (bodyHeight in 9..160 && fill >= 0.75f &&
-                (maxX - minX + 1) in 3..22
+                (cluster.maxX - cluster.minX + 1) in 3..22
             ) {
-                bodies.add(Body(centerX, seed.direction, ys.first(), ys.last()))
+                bodies.add(Body(centerX, cluster.seed.direction, ys.first(), ys.last()))
             }
         }
+
+        for (candidate in runs) {
+            val expired = active.filter { candidate.y - it.lastY > 2 }
+            expired.forEach(::finishBody)
+            active.removeAll { it in expired }
+
+            val match = active.firstOrNull { cluster ->
+                val seed = cluster.seed
+                if (candidate.direction != seed.direction || candidate.y - cluster.lastY !in 1..2) {
+                    false
+                } else {
+                    // Preserve seed alignment/overlap so adjacent candles do not merge.
+                    val overlap = minOf(seed.right, candidate.right) - maxOf(seed.left, candidate.left) + 1
+                    val minWidth = minOf(seed.width, candidate.width)
+                    abs(candidate.center - seed.center) <= 3 &&
+                        overlap >= maxOf(2, (minWidth * 0.45f).toInt())
+                }
+            }
+            if (match == null) {
+                active.add(ActiveBody(candidate))
+            } else {
+                match.ys.add(candidate.y)
+                match.centers.add(candidate.center)
+                match.lastY = candidate.y
+                match.minX = minOf(match.minX, candidate.left)
+                match.maxX = maxOf(match.maxX, candidate.right)
+            }
+        }
+        active.forEach(::finishBody)
 
         var rejected = 0
         val candles = bodies.distinctBy { it.x / 2 to it.top / 3 }.mapNotNull { body ->

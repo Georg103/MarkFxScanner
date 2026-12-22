@@ -18,6 +18,8 @@ import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.Looper
+import android.os.SystemClock
 import android.os.IBinder
 import android.util.DisplayMetrics
 import android.view.Gravity
@@ -76,6 +78,22 @@ class ScannerService : Service() {
     @Volatile private var externalQuote: ExternalQuoteClient.Quote? = null
     @Volatile private var externalQuoteStatus = "ожидаем распознавание обычной валютной пары"
     private var frameCount = 0
+    private var lastStatusUiFrame = 0
+    private var lastDetailsUiFrame = 0
+    private var lastCaptureUiFrame = 0
+    @Volatile private var lastFrameElapsedRealtime = 0L
+    @Volatile private var lastCaptureError = ""
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val captureWatchdog = object : Runnable {
+        override fun run() {
+            val lastFrame = lastFrameElapsedRealtime
+            if (projection != null && lastFrame > 0L) {
+                val age = SystemClock.elapsedRealtime() - lastFrame
+                if (age > 5_000L) updateCapture("ЗАХВАТ ЗАСТОПОРИЛСЯ • нет кадров ${age / 1000} сек")
+            }
+            if (projection != null) mainHandler.postDelayed(this, 2_000L)
+        }
+    }
     private val ohlcHistory = OhlcHistory(requiredStableFrames = 3)
     private var candleCloseHistory = CandleCloseHistory(capacity = 200)
     private var closedCandleHistory = ClosedCandleHistory(capacity = 200, requiredStableFrames = 3)
@@ -437,12 +455,23 @@ class ScannerService : Service() {
             return
         }
         captureThread = HandlerThread("MarkFxFrameReader").also { it.start() }
+        mainHandler.removeCallbacks(captureWatchdog)
+        mainHandler.postDelayed(captureWatchdog, 2_000L)
         captureHandler = Handler(captureThread!!.looper)
         imageReader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
         imageReader?.setOnImageAvailableListener({ reader ->
             val image = reader.acquireLatestImage() ?: return@setOnImageAvailableListener
             try {
+                val hadError = lastCaptureError.isNotBlank()
                 analyzeFrame(image)
+                lastCaptureError = ""
+                if (hadError) updateCapture("Захват восстановлен • кадров: $frameCount")
+            } catch (error: RuntimeException) {
+                val message = error.javaClass.simpleName + (error.message?.let { ": $it" } ?: "")
+                if (message != lastCaptureError) {
+                    lastCaptureError = message
+                    updateCapture("ОШИБКА ОБРАБОТКИ КАДРА • $message")
+                }
             } finally {
                 image.close()
             }
@@ -460,6 +489,7 @@ class ScannerService : Service() {
     }
 
     private fun analyzeFrame(image: Image) {
+        lastFrameElapsedRealtime = SystemClock.elapsedRealtime()
         val plane = image.planes.firstOrNull() ?: return
         frameCount++
 
@@ -506,7 +536,10 @@ class ScannerService : Service() {
                 frameCount - previousStableSnapshot.frame in 0..18 -> previousStableSnapshot
             else -> StableCloseSnapshot(null, 0, frameCount, false, priceScaleReadFrame, activeChartTimeframe)
         }
-        updateCapture("Захват активен • кадров: $frameCount")
+        if (frameCount - lastCaptureUiFrame >= 15) {
+            lastCaptureUiFrame = frameCount
+            updateCapture("Захват активен • кадров: $frameCount")
+        }
         val trend = vision.recentTrend
         val currentSignature = FrameSignature(
             vision.bodyCandidates, vision.greenBars, vision.redBars, trend
@@ -577,6 +610,8 @@ class ScannerService : Service() {
                 "гистограмма: ${"%.6f".format(indicators.macdHistogram)} | " +
                 "оценка: ${indicators.signal}"
         }
+        if (frameCount - lastStatusUiFrame >= 15) {
+            lastStatusUiFrame = frameCount
         updateStatus(
             "${signalState.headline}\\n" +
             "${signalState.explanation}\\n" +
@@ -585,12 +620,13 @@ class ScannerService : Service() {
             "Последняя группа: ${vision.lastDirection}\\n" +
             "График: ${activeChartProfile}\\n" +
             "Автоопределение: ${if (detectedAsset.isBlank()) "ожидаем название актива" else "$detectedAsset / $activeChartTimeframe"}\\n" +
-            "История закрытых свечей: ${validatedCloses.size}/35 • сигнал формируется только после проверки данных\\n" +
+            "Непрерывная история для индикаторов: ${validatedCloses.size}/35 • всего принято закрытий: ${closedCandleHistory.size()}\\n" +
             "Закрытия: принято ${closedCandleHistory.size()} • отклонено $rejectedCloseCount • переходов $candleBoundaryCount\\n" +
             "Последнее закрытие: $lastCloseDecision\\n" +
             "Качество последней свечи: ${closedCandleHistory.lastQualitySummary()}\\n" +
             "Последний сигнал: ${lastSignalSummary()}"
         )
+        }
         val patternAgreement = when {
             vision.patternDirection == "нет" -> "паттерн не добавляет подтверждения"
             vision.patternDirection == "нейтрально" -> "паттерн нейтральный"
@@ -600,6 +636,8 @@ class ScannerService : Service() {
                 "предварительное совпадение направления вниз"
             else -> "нет совпадения или недостаточно данных"
         }
+        if (frameCount - lastDetailsUiFrame >= 30) {
+            lastDetailsUiFrame = frameCount
         lastDetailsText =
             "Последние группы: ${vision.recentCount}\\n" +
             "Цветовой уклон: ${vision.recentTrend}\\n" +
@@ -656,6 +694,7 @@ class ScannerService : Service() {
             "Сигнал: минимум 2 из 4 факторов EMA, MACD, RSI и движения цены; 3 из 4 — усиленный"
         updateDetails(lastDetailsText)
 
+        }
         // OCR таймера рядом с текущей свечой.
         if (frameCount % 6 == 0 && !candleTimerRunning) {
             candleTimerRunning = true
@@ -1434,6 +1473,7 @@ class ScannerService : Service() {
     }
 
     override fun onDestroy() {
+        mainHandler.removeCallbacks(captureWatchdog)
         virtualDisplay?.release()
         virtualDisplay = null
         imageReader?.close()
