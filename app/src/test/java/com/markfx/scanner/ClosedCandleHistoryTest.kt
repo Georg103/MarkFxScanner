@@ -38,7 +38,7 @@ class ClosedCandleHistoryTest {
         assertTrue(history.record(4L, bullish().copy(close = 1.1014, high = 1.1020), 3, true))
         assertTrue(history.record(5L, bullish().copy(close = 1.1016, high = 1.1020), 3, true))
 
-        assertEquals(4, history.snapshot().size())
+        assertEquals(4, history.snapshot().size)
         assertEquals(listOf(4L, 5L), history.analysisSnapshot().map { it.boundaryId })
         assertEquals(listOf(1.1014, 1.1016), history.closes())
     }
@@ -49,7 +49,7 @@ class ClosedCandleHistoryTest {
         for (boundary in 1L..40L) {
             assertTrue(history.record(boundary, bullish(), 3, true))
         }
-        assertEquals(40, history.analysisSnapshot().size())
+        assertEquals(40, history.analysisSnapshot().size)
     }
 
     @Test
@@ -68,6 +68,41 @@ class ClosedCandleHistoryTest {
     fun rejectsMalformedCandleThroughQualityAssessment() {
         val result = CandleQualityAssessment.assess(bullish().copy(low = 1.1010))
         assertFalse(result.valid)
+    }
+
+
+    @Test
+    fun ordinaryAdjacentOpenDoesNotCreateGapWarning() {
+        val history = ClosedCandleHistory()
+        assertTrue(history.record(1L, bullish(), 3, true))
+        val next = bullish().copy(open = 1.1010, high = 1.1030, low = 1.1000, close = 1.1020)
+        assertTrue(history.record(2L, next, 3, true))
+        assertFalse(history.lastQualitySummary().contains("разрыв открытия"))
+    }
+
+    @Test
+    fun largeAdjacentOpenGapWarnsButDoesNotRejectCandle() {
+        val history = ClosedCandleHistory()
+        for (boundary in 1L..10L) {
+            assertTrue(history.record(boundary, bullish(), 3, true))
+        }
+        val gapCandle = bullish().copy(
+            open = 1.1200, high = 1.1220, low = 1.1190, close = 1.1210
+        )
+        assertTrue(history.record(11L, gapCandle, 3, true))
+        assertTrue(history.lastQualitySummary().contains("разрыв открытия"))
+        assertEquals(11, history.size())
+    }
+
+    @Test
+    fun doesNotComparePricesAcrossMissingBoundary() {
+        val history = ClosedCandleHistory()
+        assertTrue(history.record(1L, bullish(), 3, true))
+        val distant = bullish().copy(
+            open = 1.1200, high = 1.1220, low = 1.1190, close = 1.1210
+        )
+        assertTrue(history.record(3L, distant, 3, true))
+        assertFalse(history.lastQualitySummary().contains("разрыв открытия"))
     }
 
     @Test

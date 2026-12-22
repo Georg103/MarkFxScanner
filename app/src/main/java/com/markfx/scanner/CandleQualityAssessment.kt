@@ -20,7 +20,16 @@ object CandleQualityAssessment {
             }
     }
 
-    fun assess(candle: OHLCRecognizer.Candle, previousRanges: List<Double> = emptyList()): Result {
+    private fun baselineRange(ranges: List<Double>): Double? {
+        val sorted = ranges.filter { it.isFinite() && it > 0.0 }.sorted()
+        return if (sorted.size >= 8) sorted[sorted.size / 2] else null
+    }
+
+    fun assess(
+        candle: OHLCRecognizer.Candle,
+        previousRanges: List<Double> = emptyList(),
+        previousClose: Double? = null
+    ): Result {
         val values = listOf(candle.open, candle.high, candle.low, candle.close)
         if (values.any { !it.isFinite() || it <= 0.0 }) return Result(false, listOf("нечисловая цена"))
         val direction = when (candle.direction) {
@@ -40,6 +49,17 @@ object CandleQualityAssessment {
         }
 
         val warnings = mutableListOf<String>()
+        // Сравниваем открытие с закрытием только непосредственно предыдущей свечи.
+        // Большой разрыв может быть реальным рыночным гэпом, поэтому это лишь диагностика.
+        if (previousClose != null && previousClose.isFinite() && previousClose > 0.0) {
+            val baselineRange = baselineRange(previousRanges)
+            val gap = abs(candle.open - previousClose)
+            val threshold = maxOf(
+                baselineRange?.times(2.5) ?: 0.0,
+                abs(previousClose) * 0.00005
+            )
+            if (gap > threshold) warnings += "разрыв открытия относительно предыдущего закрытия"
+        }
         val bodyShare = body / range
         if (bodyShare < 0.03) warnings += "очень маленькое тело"
         val upperWick = candle.high - maxOf(candle.open, candle.close)

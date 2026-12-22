@@ -39,14 +39,14 @@ class ClosedCandleHistory(
         if (candle.open <= 0.0 || candle.high <= 0.0 ||
             candle.low <= 0.0 || candle.close <= 0.0
         ) return false
-        val direction = when (candle.direction) {
-            "бычья" -> 1
-            "медвежья" -> -1
-            else -> 0
-        }
+        val previousEntry = entries.lastOrNull()
+        val adjacentPreviousClose = previousEntry
+            ?.takeIf { it.boundaryId == boundaryId - 1L }
+            ?.candle?.close
         val quality = CandleQualityAssessment.assess(
             candle,
-            entries.takeLast(20).map { it.candle.high - it.candle.low }
+            entries.takeLast(20).map { it.candle.high - it.candle.low },
+            adjacentPreviousClose
         )
         lastQualitySummary = quality.summary
         if (!quality.valid) return false
