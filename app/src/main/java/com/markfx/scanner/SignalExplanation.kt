@@ -91,7 +91,7 @@ object SignalExplanation {
             else oppose.add("MACD не подтверждает направление импульса")
 
             val rsiAligned = result.rsiVote == proposedDirection
-            val rsiExtreme = if (isBuy) rsi >= 70.0 else rsi <= 30.0
+            val rsiExtreme = if (proposedDirection == TechnicalAnalysis.Signal.UP) rsi >= 70.0 else rsi <= 30.0
             val priceActionAligned = result.priceActionSignal == proposedDirection
             if (priceActionAligned) support.add("Движение последних закрытий подтверждает направление")
             else if (result.priceActionSignal != TechnicalAnalysis.Signal.NONE) oppose.add("Последнее движение цены противоречит направлению сигнала")
