@@ -53,6 +53,24 @@ class ClosedCandleHistoryTest {
     }
 
     @Test
+    fun qualityWarningsDoNotRejectUnusualButValidCandles() {
+        val history = ClosedCandleHistory()
+        for (boundary in 1L..10L) {
+            assertTrue(history.record(boundary, bullish(), 3, true))
+        }
+        val longWick = bullish().copy(high = 1.1400)
+        assertTrue(history.record(11L, longWick, 3, true))
+        assertTrue(history.lastQualitySummary().contains("диапазон резко больше"))
+        assertEquals(11, history.size())
+    }
+
+    @Test
+    fun rejectsMalformedCandleThroughQualityAssessment() {
+        val result = CandleQualityAssessment.assess(bullish().copy(low = 1.1010))
+        assertFalse(result.valid)
+    }
+
+    @Test
     fun keepsNewestClosesWithinCapacity() {
         val history = ClosedCandleHistory(capacity = 35)
         for (boundary in 1L..40L) {

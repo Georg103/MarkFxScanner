@@ -18,6 +18,7 @@ class ClosedCandleHistory(
 
     private val entries = ArrayDeque<Entry>()
     private var lastBoundaryId = -1L
+    private var lastQualitySummary = "ожидаем первую оценку формы свечи"
 
     init {
         require(capacity >= 35) { "capacity must retain at least 35 closes" }
@@ -43,10 +44,12 @@ class ClosedCandleHistory(
             "медвежья" -> -1
             else -> 0
         }
-        if (!OHLCRecognizer.isValidOhlc(
-                candle.open, candle.high, candle.low, candle.close, direction
-            )
-        ) return false
+        val quality = CandleQualityAssessment.assess(
+            candle,
+            entries.takeLast(20).map { it.candle.high - it.candle.low }
+        )
+        lastQualitySummary = quality.summary
+        if (!quality.valid) return false
         entries.addLast(Entry(boundaryId, candle, stableFrames))
         while (entries.size > capacity) entries.removeFirst()
         return true
@@ -60,6 +63,7 @@ class ClosedCandleHistory(
     fun restore(saved: List<Entry>) {
         entries.clear()
         lastBoundaryId = -1L
+        lastQualitySummary = "история восстановлена; ожидаем новую оценку"
         saved.sortedBy { it.boundaryId }.takeLast(capacity).forEach { entry ->
             record(
                 boundaryId = entry.boundaryId,
@@ -89,6 +93,9 @@ class ClosedCandleHistory(
 
     @Synchronized
     fun closes(): List<Double> = analysisSnapshot().map { it.candle.close }
+
+    @Synchronized
+    fun lastQualitySummary(): String = lastQualitySummary
 
     @Synchronized
     fun size(): Int = entries.size

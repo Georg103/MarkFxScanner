@@ -587,6 +587,7 @@ class ScannerService : Service() {
             "История закрытых свечей: ${validatedCloses.size}/35 • сигнал формируется только после проверки данных\\n" +
             "Закрытия: принято ${closedCandleHistory.size()} • отклонено $rejectedCloseCount • переходов $candleBoundaryCount\\n" +
             "Последнее закрытие: $lastCloseDecision\\n" +
+            "Качество последней свечи: ${closedCandleHistory.lastQualitySummary()}\\n" +
             "Последний сигнал: ${lastSignalSummary()}"
         )
         val patternAgreement = when {
