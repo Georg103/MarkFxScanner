@@ -23,13 +23,11 @@ object TechnicalAnalysis {
     )
 
     fun analyze(closes: List<Double>): Result {
-        if (closes.size < 35 || closes.any { !it.isFinite() }) {
+        if (closes.size < 35 || closes.any { !it.isFinite() || it <= 0.0 }) {
             return Result(null, null, null, null, null, null, Signal.NONE,
-                "Недостаточно данных свечей: нужно не менее 35 закрытий")
+                "Недостаточно данных свечей: нужно не менее 35 корректных закрытий")
         }
 
-        // Каждая EMA рассчитывается один раз на всей истории.
-        // Ранее MACD пересчитывал EMA на каждом префиксе списка (O(n²)).
         val ema9Series = emaSeries(closes, 9)
         val ema21Series = emaSeries(closes, 21)
         val ema12Series = emaSeries(closes, 12)
@@ -45,28 +43,34 @@ object TechnicalAnalysis {
         val macdSignal = macdSignalSeries[last]
         val histogram = macd - macdSignal
 
-        // Нейтральный боковик не должен получать голоса из-за погрешности
-        // вычислений или RSI ровно около 50.
+        val recentChanges = closes.takeLast(15).zipWithNext { a, b -> kotlin.math.abs(b - a) }
+        val averageMove = recentChanges.average().takeIf { it.isFinite() } ?: 0.0
+        val priceFloor = kotlin.math.abs(closes.last()) * 1e-10
+        // EMA/MACD can differ by tiny amounts in a flat or noisy market.
+        // Such near-zero differences are neutral, not directional votes.
+        val emaDeadband = maxOf(averageMove * 0.25, priceFloor)
+        val macdDeadband = maxOf(averageMove * 0.08, priceFloor * 0.1)
+        val emaGap = ema9 - ema21
+        val emaUp = emaGap > emaDeadband
+        val emaDown = emaGap < -emaDeadband
+        val macdUp = histogram > macdDeadband
+        val macdDown = histogram < -macdDeadband
+
         val priceRange = (closes.maxOrNull() ?: closes.last()) -
             (closes.minOrNull() ?: closes.last())
         val flatTolerance = maxOf(kotlin.math.abs(closes.last()) * 1e-10, 1e-12)
         val isFlatMarket = priceRange <= flatTolerance
-
-        // Четвёртый независимый фактор: последовательность последних пяти изменений цены.
-        // Он голосует только при направленном движении, иначе остаётся нейтральным.
         val priceActionSignal = assessPriceAction(closes)
 
-        // Индикаторы сохраняют прежний вес: для сигнала по-прежнему достаточно двух
-        // согласованных голосов; price action может добавить подтверждение или возражение.
         val bullishVotes = if (isFlatMarket) 0 else listOf(
-            ema9 > ema21,
-            macd > macdSignal,
+            emaUp,
+            macdUp,
             rsi != null && rsi > 52.0 && rsi <= 70.0,
             priceActionSignal == Signal.UP
         ).count { it }
         val bearishVotes = if (isFlatMarket) 0 else listOf(
-            ema9 < ema21,
-            macd < macdSignal,
+            emaDown,
+            macdDown,
             rsi != null && rsi >= 30.0 && rsi < 48.0,
             priceActionSignal == Signal.DOWN
         ).count { it }
@@ -79,17 +83,13 @@ object TechnicalAnalysis {
         val explanation = when (signal) {
             Signal.UP -> "${if (bullishVotes >= 3) "УСИЛЕННЫЙ" else "ОБЫЧНЫЙ"} BUY: совпали $bullishVotes из 4 факторов (EMA, MACD, RSI, движение цены)"
             Signal.DOWN -> "${if (bearishVotes >= 3) "УСИЛЕННЫЙ" else "ОБЫЧНЫЙ"} SELL: совпали $bearishVotes из 4 факторов (EMA, MACD, RSI, движение цены)"
-            Signal.NONE -> if (isFlatMarket) "Боковой рынок: заметного движения цены нет, сигнал пропущен" else "Недостаточно согласованных факторов: BUY $bullishVotes/4, SELL $bearishVotes/4; нужно минимум 2"
+            Signal.NONE -> if (isFlatMarket) "Боковой рынок: заметного движения цены нет, сигнал пропущен" else
+                "Недостаточно согласованных факторов: BUY $bullishVotes/4, SELL $bearishVotes/4; нужно минимум 2"
         }
-
         return Result(rsi, ema9, ema21, macd, macdSignal, histogram, signal, explanation, priceActionSignal)
     }
 
-    /**
-     * Оценивает пять последних изменений закрытия.
-     * Требует минимум 3 направленных шага и эффективность движения >= 0.25,
-     * чтобы одиночный скачок не считался устойчивой структурой.
-     */
+    /** Оценивает пять последних изменений; одиночный скачок не считается устойчивой структурой. */
     private fun assessPriceAction(closes: List<Double>): Signal {
         if (closes.size < 6) return Signal.NONE
         val changes = closes.takeLast(6).zipWithNext { a, b -> b - a }
