@@ -653,7 +653,7 @@ class ScannerService : Service() {
             "Последние подтверждённые цены закрытия: ${candleCloseHistory.snapshot().takeLast(5).joinToString(", ") { "%.5f".format(it) }}\\n" +
             "Последние стабильные кандидаты: ${stableOhlc.takeLast(3).joinToString(" | ") { "O ${"%.5f".format(it.candle.open)} H ${"%.5f".format(it.candle.high)} L ${"%.5f".format(it.candle.low)} C ${"%.5f".format(it.candle.close)} (${it.stableFrames} кадра)" }}\\n" +
             "Индикаторы рассчитаны по подтверждённым закрытиям; качество экранного распознавания всё равно требует проверки\\n" +
-            "Сигнал: минимум 2 из 3 факторов EMA, MACD и RSI; 3 из 3 — сильный"
+            "Сигнал: минимум 2 из 4 факторов EMA, MACD, RSI и движения цены; 3 из 4 — усиленный"
         updateDetails(lastDetailsText)
 
         // OCR таймера рядом с текущей свечой.
@@ -736,7 +736,7 @@ class ScannerService : Service() {
                                 else -> "отклонено: OHLC не прошёл числовую проверку"
                             }
                         }
-                        val boundaryEntries = closedCandleHistory.snapshot()
+                        val boundaryEntries = closedCandleHistory.analysisSnapshot()
                         val boundaryCloses = boundaryEntries.map { it.candle.close }
                         val boundaryIndicators = TechnicalAnalysis.analyze(boundaryCloses)
                         val boundaryRegime = MarketRegimeAnalyzer.analyze(boundaryEntries)
@@ -751,8 +751,8 @@ class ScannerService : Service() {
                                 SignalExplanation.from(
                                     boundaryIndicators,
                                     hasValidatedCloseHistory = boundaryCloses.size >= 35,
-                                    regime = MarketRegimeAnalyzer.analyze(closedCandleHistory.snapshot()),
-                                    candleEntries = closedCandleHistory.snapshot()
+                                    regime = MarketRegimeAnalyzer.analyze(boundaryEntries),
+                                    candleEntries = boundaryEntries
                                 ),
                                 boundaryCloses.size >= 35,
                                 candleBoundaryCount.toLong(),

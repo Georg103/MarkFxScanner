@@ -62,6 +62,20 @@ class OhlcSignalFilterTest {
     }
 
     @Test
+    fun oldOversizedRangeDoesNotHideRecentImpulse() {
+        val baseline = (1L..7L).map { id ->
+            if (id == 1L) entry(id, 1.0, 1.02, 1.0, 1.0001)
+            else entry(id, 1.0, 1.0002, 0.9998, 1.0001)
+        }
+        val impulse = (8L..10L).map { id ->
+            entry(id, 1.0, 1.0005, 0.9999, 1.0004)
+        }
+        val result = OhlcSignalFilter.assess(baseline + impulse, TechnicalAnalysis.Signal.UP)
+        assertTrue("median baseline should detect the stretched impulse", result.blocked)
+        assertTrue(result.explanation.contains("прошли сильный импульс"))
+    }
+
+    @Test
     fun impulseFollowedByOppositeCandleWarnsAboutPullbackWithoutBlocking() {
         val candles = listOf(
             entry(1, 1.0000, 1.0003, 0.9999, 1.0002),

@@ -55,9 +55,9 @@ object OhlcSignalFilter {
         // impulse candles in their own baseline can hide an already-stretched move.
         val baselineRanges = candles.dropLast(3).map { it.high - it.low }
             .filter { it.isFinite() && it > 0.0 }
-        val averageRange = baselineRanges.average()
+        val typicalRange = medianRange(baselineRanges)
         val impulse = lastThree.sumOf { abs(it.close - it.open) }
-        if (sameWay && averageRange.isFinite() && averageRange > 0.0 && impulse >= averageRange * 2.4) {
+        if (sameWay && typicalRange != null && impulse >= typicalRange * 2.4) {
             return Assessment(
                 true,
                 "Последние три свечи уже прошли сильный импульс; поздний вход рискован",
@@ -69,9 +69,9 @@ object OhlcSignalFilter {
         // Две сильные встречные свечи после направленного импульса — ранний признак смены структуры.
         val priorFive = candles.takeLast(5)
         val impulseBeforeReversal = priorFive.take(3).all { candleDirection(it) == expectedDirection } &&
-            priorFive.take(3).sumOf { abs(it.close - it.open) } >= averageRange * 1.8
+            priorFive.take(3).sumOf { abs(it.close - it.open) } >= (typicalRange ?: 0.0) * 1.8
         val reversalPair = priorFive.takeLast(2).all { candleDirection(it) == -expectedDirection } &&
-            priorFive.takeLast(2).sumOf { abs(it.close - it.open) } >= averageRange * 0.7
+            priorFive.takeLast(2).sumOf { abs(it.close - it.open) } >= (typicalRange ?: 0.0) * 0.7
         if (impulseBeforeReversal && reversalPair) {
             return Assessment(
                 false,
@@ -87,12 +87,12 @@ object OhlcSignalFilter {
         val priorFour = candles.takeLast(4)
         val priorThree = priorFour.take(3)
         val priorImpulse = priorThree.all { candleDirection(it) == expectedDirection } &&
-            priorThree.sumOf { abs(it.close - it.open) } >= averageRange * 1.8
+            priorThree.sumOf { abs(it.close - it.open) } >= (typicalRange ?: 0.0) * 1.8
         val latestDirection = candleDirection(latest)
         val latestBody = abs(latest.close - latest.open)
         val possiblePullback = priorImpulse &&
             latestDirection == -expectedDirection &&
-            latestBody >= averageRange * 0.35
+            latestBody >= (typicalRange ?: 0.0) * 0.35
         if (possiblePullback) {
             val label = if (expectedDirection > 0) "вверх" else "вниз"
             val against = if (expectedDirection > 0) "вниз" else "вверх"
@@ -112,6 +112,15 @@ object OhlcSignalFilter {
             listOf("OHLC: последние три свечи пока не подтверждают направление индикаторов")
         } else emptyList()
         return Assessment(false, "Критического свечного препятствия не обнаружено", support, oppose)
+    }
+
+    private fun medianRange(values: List<Double>): Double? {
+        val sorted = values.filter { it.isFinite() && it > 0.0 }.sorted()
+        if (sorted.isEmpty()) return null
+        val middle = sorted.size / 2
+        return if (sorted.size % 2 == 0) {
+            (sorted[middle - 1] + sorted[middle]) / 2.0
+        } else sorted[middle]
     }
 
     private fun candleDirection(candle: OHLCRecognizer.Candle): Int = when {
