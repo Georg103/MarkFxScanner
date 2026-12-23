@@ -81,6 +81,17 @@ object SignalExplanation {
         oppose.addAll(marketContext.opposingFactors)
         support.addAll(scenario.supportingFactors)
         oppose.addAll(scenario.opposingFactors)
+        CandlePatternAnalyzer.analyze(candleEntries).forEach { pattern ->
+            when {
+                pattern.bias == CandlePatternAnalyzer.Bias.NEUTRAL ->
+                    oppose.add("Свечной паттерн ${pattern.name}: ${pattern.explanation}")
+                proposedDirection == TechnicalAnalysis.Signal.UP && pattern.bias == CandlePatternAnalyzer.Bias.UP ->
+                    support.add("Свечной паттерн ${pattern.name}: ${pattern.explanation}")
+                proposedDirection == TechnicalAnalysis.Signal.DOWN && pattern.bias == CandlePatternAnalyzer.Bias.DOWN ->
+                    support.add("Свечной паттерн ${pattern.name}: ${pattern.explanation}")
+                else -> oppose.add("Свечной паттерн ${pattern.name} против сигнала: ${pattern.explanation}")
+            }
+        }
         val rsi = result.rsi14
 
         if (proposedDirection != TechnicalAnalysis.Signal.NONE) {
