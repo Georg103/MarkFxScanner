@@ -101,6 +101,18 @@ object SignalExplanation {
                 else -> oppose.add("Свечной паттерн ${pattern.name} против сигнала: ${pattern.explanation}")
             }
         }
+
+        ChartPatternAnalyzer.analyze(candleEntries).forEach { pattern ->
+            when {
+                pattern.bias == ChartPatternAnalyzer.Bias.NEUTRAL ->
+                    oppose.add("Графическая модель (не подтверждена): ${pattern.name} — ${pattern.explanation}")
+                proposedDirection == TechnicalAnalysis.Signal.UP && pattern.bias == ChartPatternAnalyzer.Bias.UP ->
+                    support.add("Графическая модель: ${pattern.name} — ${pattern.explanation}")
+                proposedDirection == TechnicalAnalysis.Signal.DOWN && pattern.bias == ChartPatternAnalyzer.Bias.DOWN ->
+                    support.add("Графическая модель: ${pattern.name} — ${pattern.explanation}")
+                else -> oppose.add("Графическая модель против сигнала: ${pattern.name} — ${pattern.explanation}")
+            }
+        }
         val rsi = result.rsi14
 
         if (proposedDirection != TechnicalAnalysis.Signal.NONE) {
