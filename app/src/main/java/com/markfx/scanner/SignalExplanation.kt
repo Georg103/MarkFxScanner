@@ -61,6 +61,7 @@ object SignalExplanation {
 
         val marketContext = MarketContextAnalyzer.analyze(candleEntries, proposedDirection)
         val scenario = MarketScenarioAnalyzer.analyze(candleEntries, proposedDirection)
+        val structure = MarketStructureAnalyzer.analyze(candleEntries)
         val support = mutableListOf<String>()
         val oppose = mutableListOf<String>()
         when (regime?.regime) {
@@ -81,6 +82,14 @@ object SignalExplanation {
         oppose.addAll(marketContext.opposingFactors)
         support.addAll(scenario.supportingFactors)
         oppose.addAll(scenario.opposingFactors)
+        structure.forEach { finding ->
+            when {
+                finding.bias == MarketStructureAnalyzer.Bias.NEUTRAL -> oppose.add("Структура рынка: ${finding.name} — ${finding.explanation}")
+                proposedDirection == TechnicalAnalysis.Signal.UP && finding.bias == MarketStructureAnalyzer.Bias.UP -> support.add("Структура рынка: ${finding.name} — ${finding.explanation}")
+                proposedDirection == TechnicalAnalysis.Signal.DOWN && finding.bias == MarketStructureAnalyzer.Bias.DOWN -> support.add("Структура рынка: ${finding.name} — ${finding.explanation}")
+                else -> oppose.add("Структура рынка против сигнала: ${finding.name} — ${finding.explanation}")
+            }
+        }
         CandlePatternAnalyzer.analyze(candleEntries).forEach { pattern ->
             when {
                 pattern.bias == CandlePatternAnalyzer.Bias.NEUTRAL ->
