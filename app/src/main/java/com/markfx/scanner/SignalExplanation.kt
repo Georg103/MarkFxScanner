@@ -113,6 +113,14 @@ object SignalExplanation {
                 else -> oppose.add("Графическая модель против сигнала: ${pattern.name} — ${pattern.explanation}")
             }
         }
+        MarketGeometryAnalyzer.analyze(candleEntries).forEach { finding ->
+            when {
+                finding.bias == MarketGeometryAnalyzer.Bias.NEUTRAL -> oppose.add("Рыночная геометрия (нейтральная): " + finding.name + " — " + finding.explanation)
+                proposedDirection == TechnicalAnalysis.Signal.UP && finding.bias == MarketGeometryAnalyzer.Bias.UP -> support.add("Рыночная геометрия: " + finding.name + " — " + finding.explanation)
+                proposedDirection == TechnicalAnalysis.Signal.DOWN && finding.bias == MarketGeometryAnalyzer.Bias.DOWN -> support.add("Рыночная геометрия: " + finding.name + " — " + finding.explanation)
+                else -> oppose.add("Рыночная геометрия против сигнала: " + finding.name + " — " + finding.explanation)
+            }
+        }
         val rsi = result.rsi14
 
         if (proposedDirection != TechnicalAnalysis.Signal.NONE) {

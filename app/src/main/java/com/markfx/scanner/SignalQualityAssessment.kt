@@ -48,6 +48,8 @@ object SignalQualityAssessment {
             "Блоки против: ${domainVotes.filterValues { it == 0.0 }.keys.joinToString().ifBlank { "нет" }}",
             "Конфликтующие блоки нейтральны"
         )
+        details.addAll(domainVotes.filterValues { it == 1.0 }.keys.map { it + " за" })
+        details.addAll(domainVotes.filterValues { it == 0.0 }.keys.map { it + " против" })
         // A useful technical-only score is shown while the local model is still collecting
         // enough chronological examples. ML contributes only after its holdout validation.
         var score = technicalAgreement * 100.0
@@ -83,7 +85,7 @@ object SignalQualityAssessment {
         return when (domain) {
             "Тренд" -> listOf("ema", "режим:", "тренд").any { value.contains(it) }
             "Импульс" -> listOf("macd", "rsi", "движение последних закрытий", "движение цены").any { value.contains(it) }
-            "Свечи" -> listOf("ohlc", "свеч", "пин-бар", "поглощ", "откат", "разворот").any { value.contains(it) }
+            "Свечи" -> !listOf("rsi", "macd", "ema").any { value.contains(it) } && listOf("ohlc", "свеч", "пин-бар", "поглощ", "разворот").any { value.contains(it) }
             "Структура" -> listOf("структура рынка", "структура hh", "структура lh", "локальной поддерж", "локальному сопротив", "рядом с локальной", "смешанную структуру", "графическая модель").any { value.contains(it) }
             "Волатильность" -> listOf("волатильност", "сжата", "расширяется").any { value.contains(it) }
             else -> false
