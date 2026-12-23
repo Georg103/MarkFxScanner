@@ -55,10 +55,17 @@ object ManualTradeJournal {
     )
 
     /** Descriptive split at this sample's median; not a predictive threshold. */
-    fun splitByFeature(entries: List<Entry>, featureIndex: Int, featureName: String): FeatureSplit {
+    fun splitByFeature(
+        entries: List<Entry>,
+        featureIndex: Int,
+        featureName: String,
+        direction: SignalJournal.Direction? = null
+    ): FeatureSplit {
         require(featureIndex in 0 until MarketFeatureExtractor.FEATURE_COUNT)
+        require(direction == null || direction == SignalJournal.Direction.BUY || direction == SignalJournal.Direction.SELL)
         val valid = entries.filter {
-            it.features.size == MarketFeatureExtractor.FEATURE_COUNT &&
+            (direction == null || it.direction == direction) &&
+                it.features.size == MarketFeatureExtractor.FEATURE_COUNT &&
                 it.features[featureIndex].isFinite()
         }
         if (valid.isEmpty()) return FeatureSplit(featureName, null, Stats(0, 0, 0), Stats(0, 0, 0))

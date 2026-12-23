@@ -108,4 +108,30 @@ class ManualTradeJournalTest {
         assertEquals(0, split.above.total)
     }
 
+    @Test
+    fun featureSplitCanIsolateBuyAndSell() {
+        fun tagged(id: Long, direction: SignalJournal.Direction, volatility: Float, outcome: ManualTradeJournal.Outcome) =
+            entry(id, direction, outcome).copy(
+                features = List(MarketFeatureExtractor.FEATURE_COUNT) { index ->
+                    if (index == 8) volatility else 0f
+                }
+            )
+        val rows = listOf(
+            tagged(1, SignalJournal.Direction.BUY, 0.1f, ManualTradeJournal.Outcome.WIN),
+            tagged(2, SignalJournal.Direction.BUY, 0.2f, ManualTradeJournal.Outcome.LOSS),
+            tagged(3, SignalJournal.Direction.SELL, 0.9f, ManualTradeJournal.Outcome.LOSS),
+            tagged(4, SignalJournal.Direction.SELL, 1.0f, ManualTradeJournal.Outcome.WIN)
+        )
+
+        val buy = ManualTradeJournal.splitByFeature(rows, 8, "волатильность", SignalJournal.Direction.BUY)
+        val sell = ManualTradeJournal.splitByFeature(rows, 8, "волатильность", SignalJournal.Direction.SELL)
+
+        assertEquals(0.15f, buy.threshold!!, 0.0001f)
+        assertEquals(0.95f, sell.threshold!!, 0.0001f)
+        assertEquals(1, buy.lowerOrEqual.wins)
+        assertEquals(1, buy.above.losses)
+        assertEquals(1, sell.lowerOrEqual.losses)
+        assertEquals(1, sell.above.wins)
+    }
+
 }

@@ -1447,8 +1447,11 @@ class ScannerService : Service() {
         val manualBuy = ManualTradeJournal.summarize(manualTradeJournal, SignalJournal.Direction.BUY)
         val manualSell = ManualTradeJournal.summarize(manualTradeJournal, SignalJournal.Direction.SELL)
         val manualAll = ManualTradeJournal.summarize(manualTradeJournal)
-        val volatilitySplit = ManualTradeJournal.splitByFeature(manualTradeJournal, 8, "волатильность")
-        val trendSplit = ManualTradeJournal.splitByFeature(manualTradeJournal, 9, "эффективность тренда")
+        // Compare BUY and SELL separately: pooling directions can hide opposite effects.
+        val volatilityBuySplit = ManualTradeJournal.splitByFeature(manualTradeJournal, 8, "волатильность BUY", SignalJournal.Direction.BUY)
+        val volatilitySellSplit = ManualTradeJournal.splitByFeature(manualTradeJournal, 8, "волатильность SELL", SignalJournal.Direction.SELL)
+        val trendBuySplit = ManualTradeJournal.splitByFeature(manualTradeJournal, 9, "эффективность тренда BUY", SignalJournal.Direction.BUY)
+        val trendSellSplit = ManualTradeJournal.splitByFeature(manualTradeJournal, 9, "эффективность тренда SELL", SignalJournal.Direction.SELL)
         fun manualLine(label: String, stats: ManualTradeJournal.Stats): String {
             val rate = stats.winRate?.let { "${"%.1f".format(Locale.US, it * 100)}%" } ?: "—"
             return "$label: ${stats.wins} WIN • ${stats.losses} LOSS • ${stats.draws} DRAW • WIN rate $rate (${stats.decisiveTotal} сделок без DRAW)"
@@ -1471,7 +1474,10 @@ class ScannerService : Service() {
             manualLine("BUY", manualBuy) + "\n" + manualLine("SELL", manualSell) + "\n" + manualLine("ВСЕ", manualAll) + "\n" +
             "Записей реальных сделок: ${manualAll.total}. Один результат на один сигнал.\n" +
             "РАЗБОР УСЛОВИЙ (полные снимки; порог — медиана выборки, не прогноз):\n" +
-            splitLine(volatilitySplit) + "\n" + splitLine(trendSplit) + "\n" +
+            splitLine(volatilityBuySplit) + "\n" +
+            splitLine(volatilitySellSplit) + "\n" +
+            splitLine(trendBuySplit) + "\n" +
+            splitLine(trendSellSplit) + "\n" +
             (if (signalOutcomeAudit.pendingSnapshot() != null) "Ожидает следующего закрытия для оценки.\n" else "") +
             (if (recent.isBlank()) "Пока нет записей." else "Последние события:\n$recent")
     }
