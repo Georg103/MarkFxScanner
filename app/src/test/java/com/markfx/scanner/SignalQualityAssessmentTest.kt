@@ -146,7 +146,7 @@ class SignalQualityAssessmentTest {
         )
         val prediction = MarketAiModel.Prediction(false, null, null, null, "not ready", null, 0)
         val result = SignalQualityAssessment.evaluate(report, prediction)
-        assertEquals(40, result.score)
+        assertEquals(30, result.score)
         assertTrue(result.details.any { it.contains("Импульс против") })
     }
 

@@ -88,6 +88,13 @@ object ChartPatternAnalyzer {
         }
     }
 
+    private fun slope(points: List<Pivot>): Double {
+        if (points.size < 2) return 0.0
+        val first = points.first()
+        val last = points.last()
+        return (last.price - first.price) / (last.index - first.index).coerceAtLeast(1)
+    }
+
     private fun detectTriangles(
         bars: List<Bar>, highs: List<Pivot>, lows: List<Pivot>,
         tolerance: Double, out: MutableList<Finding>
@@ -95,26 +102,50 @@ object ChartPatternAnalyzer {
         if (highs.size < 3 || lows.size < 3) return
         val upper = highs.takeLast(3)
         val lower = lows.takeLast(3)
-        val upperDrop = upper.first().price - upper.last().price
-        val lowerRise = lower.last().price - lower.first().price
-        val converging = upperDrop > tolerance * 0.5 && lowerRise > tolerance * 0.5 &&
-            upper.last().index > upper.first().index && lower.last().index > lower.first().index
-        if (!converging) return
+        val upperSlope = slope(upper)
+        val lowerSlope = slope(lower)
+        val upperFlat = abs(upperSlope) <= tolerance * 0.12
+        val lowerFlat = abs(lowerSlope) <= tolerance * 0.12
+        val upperFalls = upperSlope < -tolerance * 0.12
+        val lowerRises = lowerSlope > tolerance * 0.12
+        val upperRises = upperSlope > tolerance * 0.12
+        val lowerFalls = lowerSlope < -tolerance * 0.12
+        val converging = upper.last().index > upper.first().index &&
+            lower.last().index > lower.first().index &&
+            upper.last().price > lower.last().price
 
+        val candidates = mutableListOf<Triple<String, String, String>>()
+        when {
+            upperFlat && lowerRises -> candidates.add(Triple("Восходящий треугольник", "сопротивление почти горизонтально, минимумы повышаются", "закрытие выше сопротивления"))
+            upperFalls && lowerFlat -> candidates.add(Triple("Нисходящий треугольник", "максимумы снижаются, поддержка почти горизонтальна", "закрытие ниже поддержки"))
+            upperFalls && lowerRises && converging -> candidates.add(Triple("Симметричный треугольник", "максимумы снижаются, минимумы повышаются", "закрытие за границей сужающегося диапазона"))
+            upperRises && lowerRises -> candidates.add(Triple("Восходящий клин", "оба края диапазона повышаются", "закрытие ниже нижней границы"))
+            upperFalls && lowerFalls -> candidates.add(Triple("Нисходящий клин", "оба края диапазона понижаются", "закрытие выше верхней границы"))
+            upperFlat && lowerFlat -> candidates.add(Triple("Прямоугольный диапазон", "максимумы и минимумы удерживают горизонтальные границы", "закрытие за границей диапазона"))
+        }
+        if (!converging && candidates.none { it.first == "Прямоугольный диапазон" }) return
         val resistance = upper.last().price
         val support = lower.last().price
         if (resistance <= support) return
         val lastClose = bars.last().close
-        val confirmedUp = lastClose > resistance + tolerance * 0.15
-        val confirmedDown = lastClose < support - tolerance * 0.15
-        val finding = when {
-            confirmedUp -> Finding("Симметричный треугольник: пробой вверх", Bias.UP,
-                "Максимумы снижаются, минимумы повышаются; закрытие выше верхней границы")
-            confirmedDown -> Finding("Симметричный треугольник: пробой вниз", Bias.DOWN,
-                "Максимумы снижаются, минимумы повышаются; закрытие ниже нижней границы")
-            else -> Finding("Возможный симметричный треугольник", Bias.NEUTRAL,
-                "Диапазон сужается, но закрытие ещё не подтвердило пробой")
+        candidates.forEach { (name, geometry, breakout) ->
+            val bias = when {
+                lastClose > resistance + tolerance * 0.15 && name != "Нисходящий треугольник" -> Bias.UP
+                lastClose < support - tolerance * 0.15 && name != "Восходящий треугольник" -> Bias.DOWN
+                else -> Bias.NEUTRAL
+            }
+            val explanation = when (bias) {
+                Bias.UP -> "$geometry; $breakout вверх подтверждён закрытием"
+                Bias.DOWN -> "$geometry; $breakout вниз подтверждён закрытием"
+                Bias.NEUTRAL -> "$geometry; пробой ещё не подтверждён закрытием"
+            }
+            out.add(Finding(
+                when (bias) {
+                    Bias.UP -> "$name: пробой вверх"
+                    Bias.DOWN -> "$name: пробой вниз"
+                    Bias.NEUTRAL -> "Возможная формация: $name"
+                }, bias, explanation
+            ))
         }
-        out.add(finding)
     }
 }
