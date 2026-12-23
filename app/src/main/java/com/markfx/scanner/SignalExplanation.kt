@@ -60,6 +60,7 @@ object SignalExplanation {
         }
 
         val marketContext = MarketContextAnalyzer.analyze(candleEntries, proposedDirection)
+        val scenario = MarketScenarioAnalyzer.analyze(candleEntries, proposedDirection)
         val support = mutableListOf<String>()
         val oppose = mutableListOf<String>()
         when (regime?.regime) {
@@ -78,6 +79,8 @@ object SignalExplanation {
         // Structure, volatility, patterns and nearby levels contribute soft evidence only.
         support.addAll(marketContext.supportingFactors)
         oppose.addAll(marketContext.opposingFactors)
+        support.addAll(scenario.supportingFactors)
+        oppose.addAll(scenario.opposingFactors)
         val rsi = result.rsi14
 
         if (proposedDirection != TechnicalAnalysis.Signal.NONE) {
