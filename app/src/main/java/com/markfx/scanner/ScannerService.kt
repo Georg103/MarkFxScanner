@@ -1386,14 +1386,38 @@ class ScannerService : Service() {
     }
 
     private fun recordManualTradeOutcome(outcome: ManualTradeJournal.Outcome) {
-        val lastSignal = signalJournal.lastOrNull { it.direction == SignalJournal.Direction.BUY || it.direction == SignalJournal.Direction.SELL }
-        if (lastSignal == null) { updateStatus("Нельзя записать результат: ещё нет сигнала BUY или SELL."); return }
-        if (manualTradeJournal.any { it.signalBoundaryId == lastSignal.boundaryId }) {
-            updateStatus("Результат для последнего сигнала уже записан. Дождись следующего BUY/SELL.")
+        val available = ManualTradeJournal.unrecordedSignals(signalJournal, manualTradeJournal)
+        if (available.isEmpty()) {
+            updateStatus("Нет неразмеченных BUY/SELL. Сначала дождись нового сигнала.")
             return
         }
-        val entry = ManualTradeJournal.Entry(lastSignal.boundaryId, System.currentTimeMillis(), lastSignal.direction, outcome, lastSignal.features)
+        val formatter = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
+        val labels = available.map { signal ->
+            "${signal.direction.name} • ${formatter.format(Date(signal.timestampMillis))} • сигнал №${signal.boundaryId}"
+        }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("К какому сигналу относится результат?")
+            .setItems(labels) { _, which ->
+                available.getOrNull(which)?.let { selected ->
+                    saveManualTradeOutcome(selected, outcome)
+                }
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
+    }
+
+    private fun saveManualTradeOutcome(
+        signal: SignalJournal.Entry,
+        outcome: ManualTradeJournal.Outcome
+    ) {
+        val entry = ManualTradeJournal.Entry(
+            signal.boundaryId, System.currentTimeMillis(), signal.direction, outcome, signal.features
+        )
         val updated = ManualTradeJournal.append(manualTradeJournal, entry)
+        if (updated.size == manualTradeJournal.size) {
+            updateStatus("Этот сигнал уже размечен или запись некорректна.")
+            return
+        }
         manualTradeJournal.clear()
         manualTradeJournal.addAll(updated)
         val array = JSONArray()
@@ -1405,9 +1429,9 @@ class ScannerService : Service() {
         manualTradePreferences().edit().putString("entries", array.toString()).apply()
         journalSummaryText?.text = buildJournalSummary()
         updateStatus(if (entry.features.size == MarketFeatureExtractor.FEATURE_COUNT) {
-            "Результат сохранён: ${entry.direction.name} • ${entry.outcome.name}. Снимок рынка привязан для последующей проверки модели."
+            "Результат привязан к сигналу №${signal.boundaryId}: ${entry.direction.name} • ${entry.outcome.name}. Снимок сохранён."
         } else {
-            "Результат сохранён: ${entry.direction.name} • ${entry.outcome.name}. Сигнал был без полного снимка признаков; в обучение он не попадёт."
+            "Результат привязан к сигналу №${signal.boundaryId}, но без полного снимка признаков; в обучение он не попадёт."
         })
     }
 

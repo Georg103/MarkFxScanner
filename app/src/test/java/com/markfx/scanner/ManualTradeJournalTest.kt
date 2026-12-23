@@ -50,6 +50,21 @@ class ManualTradeJournalTest {
     }
 
     @Test
+    fun unrecordedSignalsAreNewestFirstAndExcludeAlreadyTaggedSignals() {
+        val signals = listOf(
+            SignalJournal.Entry(1, 1_000L, SignalJournal.Direction.BUY, "first", emptyList()),
+            SignalJournal.Entry(2, 2_000L, SignalJournal.Direction.NONE, "none", emptyList()),
+            SignalJournal.Entry(3, 3_000L, SignalJournal.Direction.SELL, "third", emptyList()),
+            SignalJournal.Entry(4, 4_000L, SignalJournal.Direction.BUY, "fourth", emptyList())
+        )
+        val tagged = listOf(entry(3, SignalJournal.Direction.SELL, ManualTradeJournal.Outcome.WIN))
+
+        val available = ManualTradeJournal.unrecordedSignals(signals, tagged)
+
+        assertEquals(listOf(4L, 1L), available.map { it.boundaryId })
+    }
+
+    @Test
     fun appendRejectsDuplicateSignalAndPreservesHistory() {
         val first = entry(1, SignalJournal.Direction.BUY, ManualTradeJournal.Outcome.WIN)
         val second = entry(2, SignalJournal.Direction.SELL, ManualTradeJournal.Outcome.LOSS)

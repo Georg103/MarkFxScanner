@@ -27,6 +27,25 @@ object ManualTradeJournal {
         return (entries + next).takeLast(maxEntries)
     }
 
+    /** Signals still available for manual outcome tagging, newest first. */
+    fun unrecordedSignals(
+        signals: List<SignalJournal.Entry>,
+        entries: List<Entry>,
+        limit: Int = 10
+    ): List<SignalJournal.Entry> {
+        require(limit > 0)
+        val recordedIds = entries.mapTo(mutableSetOf()) { it.signalBoundaryId }
+        return signals.asSequence()
+            .filter {
+                (it.direction == SignalJournal.Direction.BUY || it.direction == SignalJournal.Direction.SELL) &&
+                    it.boundaryId > 0L && it.timestampMillis > 0L
+            }
+            .filterNot { it.boundaryId in recordedIds }
+            .sortedByDescending { it.timestampMillis }
+            .take(limit)
+            .toList()
+    }
+
     fun summarize(entries: List<Entry>, direction: SignalJournal.Direction? = null): Stats {
         val selected = entries.filter { direction == null || it.direction == direction }
         return Stats(
