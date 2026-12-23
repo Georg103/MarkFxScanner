@@ -73,4 +73,39 @@ class ManualTradeJournalTest {
         assertEquals(listOf(first, second), result)
         assertEquals(result, ManualTradeJournal.append(result, first))
     }
+
+    @Test
+    fun featureSplitUsesMedianAndKeepsOnlyCompleteSnapshots() {
+        fun tagged(id: Long, volatility: Float, outcome: ManualTradeJournal.Outcome) =
+            entry(id, SignalJournal.Direction.BUY, outcome).copy(
+                features = List(MarketFeatureExtractor.FEATURE_COUNT) { index ->
+                    if (index == 8) volatility else 0f
+                }
+            )
+        val rows = listOf(
+            tagged(1, 0.1f, ManualTradeJournal.Outcome.WIN),
+            tagged(2, 0.2f, ManualTradeJournal.Outcome.LOSS),
+            tagged(3, 0.3f, ManualTradeJournal.Outcome.WIN),
+            entry(4, SignalJournal.Direction.SELL, ManualTradeJournal.Outcome.LOSS)
+        )
+        val split = ManualTradeJournal.splitByFeature(rows, 8, "волатильность")
+        assertEquals(0.2f, split.threshold!!)
+        assertEquals(1, split.lowerOrEqual.wins)
+        assertEquals(1, split.lowerOrEqual.losses)
+        assertEquals(1, split.above.wins)
+        assertEquals(0, split.above.losses)
+    }
+
+    @Test
+    fun featureSplitWithoutSnapshotsIsEmpty() {
+        val split = ManualTradeJournal.splitByFeature(
+            listOf(entry(1, SignalJournal.Direction.BUY, ManualTradeJournal.Outcome.WIN)),
+            9,
+            "тренд"
+        )
+        assertNull(split.threshold)
+        assertEquals(0, split.lowerOrEqual.total)
+        assertEquals(0, split.above.total)
+    }
+
 }
