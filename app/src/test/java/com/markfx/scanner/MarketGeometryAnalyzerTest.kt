@@ -58,6 +58,7 @@ class MarketGeometryAnalyzerTest {
         rows.add(entry(12L, 105.9, 106.8, 105.7, 106.5))
 
         val findings = MarketGeometryAnalyzer.analyze(rows)
+        println("FLAG_REGRESSION_DIAGNOSTIC=$findings")
         assertTrue("Expected confirmed bullish flag, findings=$findings", findings.any { it.bias == MarketGeometryAnalyzer.Bias.UP && it.name.contains("Флаг") })
     }
 
