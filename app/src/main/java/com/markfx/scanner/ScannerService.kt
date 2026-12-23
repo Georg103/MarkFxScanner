@@ -1447,9 +1447,15 @@ class ScannerService : Service() {
         val manualBuy = ManualTradeJournal.summarize(manualTradeJournal, SignalJournal.Direction.BUY)
         val manualSell = ManualTradeJournal.summarize(manualTradeJournal, SignalJournal.Direction.SELL)
         val manualAll = ManualTradeJournal.summarize(manualTradeJournal)
+        val volatilitySplit = ManualTradeJournal.splitByFeature(manualTradeJournal, 8, "волатильность")
+        val trendSplit = ManualTradeJournal.splitByFeature(manualTradeJournal, 9, "эффективность тренда")
         fun manualLine(label: String, stats: ManualTradeJournal.Stats): String {
             val rate = stats.winRate?.let { "${"%.1f".format(Locale.US, it * 100)}%" } ?: "—"
             return "$label: ${stats.wins} WIN • ${stats.losses} LOSS • ${stats.draws} DRAW • WIN rate $rate (${stats.decisiveTotal} сделок без DRAW)"
+        }
+        fun splitLine(split: ManualTradeJournal.FeatureSplit): String {
+            val threshold = split.threshold?.let { "%.4f".format(Locale.US, it) } ?: "нет данных"
+            return "${split.featureName} (медиана $threshold): ≤ — ${manualLine("≤", split.lowerOrEqual)}; > — ${manualLine(">", split.above)}"
         }
         fun line(label: String, stats: SignalOutcomeAudit.Stats): String {
             val rate = stats.winRate?.let { "${"%.1f".format(Locale.US, it * 100)}%" } ?: "—"
@@ -1464,6 +1470,8 @@ class ScannerService : Service() {
             "МОИ РЕАЛЬНЫЕ СДЕЛКИ (результат отмечен вручную)\n" +
             manualLine("BUY", manualBuy) + "\n" + manualLine("SELL", manualSell) + "\n" + manualLine("ВСЕ", manualAll) + "\n" +
             "Записей реальных сделок: ${manualAll.total}. Один результат на один сигнал.\n" +
+            "РАЗБОР УСЛОВИЙ (полные снимки; порог — медиана выборки, не прогноз):\n" +
+            splitLine(volatilitySplit) + "\n" + splitLine(trendSplit) + "\n" +
             (if (signalOutcomeAudit.pendingSnapshot() != null) "Ожидает следующего закрытия для оценки.\n" else "") +
             (if (recent.isBlank()) "Пока нет записей." else "Последние события:\n$recent")
     }
