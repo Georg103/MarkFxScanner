@@ -139,6 +139,17 @@ class SignalQualityAssessmentTest {
         assertTrue(result.details.any { it.contains("Независимые блоки: 0/5") })
     }
 
+    @Test fun possiblePullbackInAnExtremeRsiZoneRemainsDirectionalCaution() {
+        val report = SignalExplanation.Report(
+            "BUY: test", emptyList(),
+            listOf("RSI 75.0 в экстремальной зоне — возможен откат"), true
+        )
+        val prediction = MarketAiModel.Prediction(false, null, null, null, "not ready", null, 0)
+        val result = SignalQualityAssessment.evaluate(report, prediction)
+        assertEquals(40, result.score)
+        assertTrue(result.details.any { it.contains("Импульс против") })
+    }
+
     @Test fun noDirectionHasNoQualityScore() {
         val report = SignalExplanation.Report("НЕТ СИГНАЛА", emptyList(), emptyList(), false)
         val prediction = MarketAiModel.Prediction(true, 0.6, 0.4, 0.6, "validated", 0.6, 25)
