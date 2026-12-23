@@ -58,7 +58,7 @@ class MarketGeometryAnalyzerTest {
         rows.add(entry(12L, 105.9, 106.8, 105.7, 106.5))
 
         val findings = MarketGeometryAnalyzer.analyze(rows)
-        assertTrue(findings.any { it.bias == MarketGeometryAnalyzer.Bias.UP && it.name.contains("Флаг") })
+        assertTrue("Expected confirmed bullish flag, findings=$findings", findings.any { it.bias == MarketGeometryAnalyzer.Bias.UP && it.name.contains("Флаг") })
     }
 
     @Test
