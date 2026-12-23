@@ -45,7 +45,7 @@ class MarketGeometryAnalyzerTest {
         val rows = mutableListOf<ClosedCandleHistory.Entry>()
         for (i in 0 until 5) {
             val open = 100.0 + i * 1.2
-            rows.add(entry((i + 1).toLong(), open, open + 1.2, open + 0.2, open + 1.0))
+            rows.add(entry((i + 1).toLong(), open, open + 1.2, open - 0.2, open + 1.0))
         }
         val consolidation = listOf(
             105.0 to 105.5, 105.2 to 105.7, 105.1 to 105.6,
