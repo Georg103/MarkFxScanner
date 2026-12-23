@@ -80,6 +80,13 @@ object ManualTradeJournal {
         )
     }
 
+    /** A median split is only worth comparing when both sides contain enough decisive outcomes. */
+    fun hasComparableSplitSample(split: FeatureSplit, minimumDecisivePerGroup: Int = 5): Boolean {
+        require(minimumDecisivePerGroup > 0)
+        return split.lowerOrEqual.decisiveTotal >= minimumDecisivePerGroup &&
+            split.above.decisiveTotal >= minimumDecisivePerGroup
+    }
+
     fun summarize(entries: List<Entry>, direction: SignalJournal.Direction? = null): Stats {
         val selected = entries.filter { direction == null || it.direction == direction }
         return Stats(

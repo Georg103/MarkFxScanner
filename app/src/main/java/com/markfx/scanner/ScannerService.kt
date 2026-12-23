@@ -1458,7 +1458,9 @@ class ScannerService : Service() {
         }
         fun splitLine(split: ManualTradeJournal.FeatureSplit): String {
             val threshold = split.threshold?.let { "%.4f".format(Locale.US, it) } ?: "нет данных"
-            return "${split.featureName} (медиана $threshold): ≤ — ${manualLine("≤", split.lowerOrEqual)}; > — ${manualLine(">", split.above)}"
+            val sampleNote = if (ManualTradeJournal.hasComparableSplitSample(split)) "" else
+                " • МАЛО ДАННЫХ: нужно минимум 5 WIN/LOSS в каждой группе"
+            return "${split.featureName} (медиана $threshold)$sampleNote: ≤ — ${manualLine("≤", split.lowerOrEqual)}; > — ${manualLine(">", split.above)}"
         }
         fun line(label: String, stats: SignalOutcomeAudit.Stats): String {
             val rate = stats.winRate?.let { "${"%.1f".format(Locale.US, it * 100)}%" } ?: "—"

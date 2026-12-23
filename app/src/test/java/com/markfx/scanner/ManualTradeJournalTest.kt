@@ -134,4 +134,17 @@ class ManualTradeJournalTest {
         assertEquals(1, sell.above.wins)
     }
 
+
+    @Test
+    fun featureSplitNeedsFiveDecisiveOutcomesInEachGroupForComparison() {
+        val split = ManualTradeJournal.FeatureSplit(
+            "volatility", 1f,
+            ManualTradeJournal.Stats(4, 1, 2),
+            ManualTradeJournal.Stats(3, 2, 0)
+        )
+        assertTrue(ManualTradeJournal.hasComparableSplitSample(split))
+        val tooSmall = split.copy(above = ManualTradeJournal.Stats(3, 1, 4))
+        assertFalse(ManualTradeJournal.hasComparableSplitSample(tooSmall))
+    }
+
 }
