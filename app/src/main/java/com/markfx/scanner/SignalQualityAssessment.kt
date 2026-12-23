@@ -27,8 +27,10 @@ object SignalQualityAssessment {
         // Several correlated clues inside one domain must not inflate the score.
         val domains = listOf("Тренд", "Импульс", "Свечи", "Структура", "Волатильность")
         val domainVotes = domains.associateWith { domain ->
-            val supporting = report.supportingFactors.count { belongsToDomain(it, domain) }
-            val opposing = report.opposingFactors.count { belongsToDomain(it, domain) }
+            // Possible formations and unconfirmed breakouts are uncertainty warnings,
+            // not evidence that the proposed direction is wrong.
+            val supporting = report.supportingFactors.count { isDirectionalEvidence(it) && belongsToDomain(it, domain) }
+            val opposing = report.opposingFactors.count { isDirectionalEvidence(it) && belongsToDomain(it, domain) }
             when {
                 supporting > 0 && opposing > 0 -> 0.5
                 supporting > 0 -> 1.0
@@ -67,13 +69,19 @@ object SignalQualityAssessment {
         }
         return Result(bounded, label, details)
     }
+    private fun isDirectionalEvidence(factor: String): Boolean {
+        val value = factor.lowercase(java.util.Locale.ROOT)
+        return listOf("не подтвержд", "возможн", "нейтральн", "предупреждение", "ещё не подтверд")
+            .none { value.contains(it) }
+    }
+
     private fun belongsToDomain(factor: String, domain: String): Boolean {
         val value = factor.lowercase(java.util.Locale.ROOT)
         return when (domain) {
             "Тренд" -> listOf("ema", "режим:", "тренд").any { value.contains(it) }
             "Импульс" -> listOf("macd", "rsi", "движение последних закрытий", "движение цены").any { value.contains(it) }
             "Свечи" -> listOf("ohlc", "свеч", "пин-бар", "поглощ", "откат", "разворот").any { value.contains(it) }
-            "Структура" -> listOf("структура hh", "структура lh", "локальной поддерж", "локальному сопротив", "рядом с локальной", "смешанную структуру").any { value.contains(it) }
+            "Структура" -> listOf("структура рынка", "структура hh", "структура lh", "локальной поддерж", "локальному сопротив", "рядом с локальной", "смешанную структуру", "графическая модель").any { value.contains(it) }
             "Волатильность" -> listOf("волатильност", "сжата", "расширяется").any { value.contains(it) }
             else -> false
         }
