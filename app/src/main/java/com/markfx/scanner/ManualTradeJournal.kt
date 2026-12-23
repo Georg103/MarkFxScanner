@@ -46,6 +46,33 @@ object ManualTradeJournal {
             .toList()
     }
 
+
+    data class FeatureSplit(
+        val featureName: String,
+        val threshold: Float?,
+        val lowerOrEqual: Stats,
+        val above: Stats
+    )
+
+    /** Descriptive split at this sample's median; not a predictive threshold. */
+    fun splitByFeature(entries: List<Entry>, featureIndex: Int, featureName: String): FeatureSplit {
+        require(featureIndex in 0 until MarketFeatureExtractor.FEATURE_COUNT)
+        val valid = entries.filter {
+            it.features.size == MarketFeatureExtractor.FEATURE_COUNT &&
+                it.features[featureIndex].isFinite()
+        }
+        if (valid.isEmpty()) return FeatureSplit(featureName, null, Stats(0, 0, 0), Stats(0, 0, 0))
+        val sorted = valid.map { it.features[featureIndex] }.sorted()
+        val threshold = if (sorted.size % 2 == 0) {
+            (sorted[sorted.size / 2 - 1] + sorted[sorted.size / 2]) / 2f
+        } else sorted[sorted.size / 2]
+        return FeatureSplit(
+            featureName, threshold,
+            summarize(valid.filter { it.features[featureIndex] <= threshold }),
+            summarize(valid.filter { it.features[featureIndex] > threshold })
+        )
+    }
+
     fun summarize(entries: List<Entry>, direction: SignalJournal.Direction? = null): Stats {
         val selected = entries.filter { direction == null || it.direction == direction }
         return Stats(
