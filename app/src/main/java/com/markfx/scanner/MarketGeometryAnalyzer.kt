@@ -84,7 +84,7 @@ object MarketGeometryAnalyzer {
         if (candles.size < 12) return
         val pole = candles.subList(candles.size - 12, candles.size - 7)
         // The current candle is the possible breakout candle, not part of the range.
-        val consolidation = candles.subList(candles.size - 6, candles.size - 1)
+        val consolidation = candles.subList(candles.size - 7, candles.size - 1)
         val breakout = candles.last()
         val move = pole.last().close - pole.first().open
         if (abs(move) < range * 3.0) return
