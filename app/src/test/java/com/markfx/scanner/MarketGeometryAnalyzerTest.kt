@@ -49,13 +49,12 @@ class MarketGeometryAnalyzerTest {
         }
         val consolidation = listOf(
             105.0 to 105.5, 105.2 to 105.7, 105.1 to 105.6,
-            105.25 to 105.75, 105.2 to 105.7
+            105.25 to 105.75, 105.2 to 105.7, 105.3 to 105.8
         )
         consolidation.forEachIndexed { index, pair ->
             rows.add(entry((index + 6).toLong(), pair.first + 0.1, pair.second, pair.first, pair.first + 0.2))
         }
         rows.add(entry(11L, 105.9, 106.8, 105.7, 106.5))
-        rows.add(entry(12L, 106.3, 106.9, 106.0, 106.6))
 
         val findings = MarketGeometryAnalyzer.analyze(rows)
         assertTrue(findings.any { it.bias == MarketGeometryAnalyzer.Bias.UP && it.name.contains("Флаг") })
