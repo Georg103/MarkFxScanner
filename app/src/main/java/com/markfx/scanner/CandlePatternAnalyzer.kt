@@ -21,7 +21,7 @@ object CandlePatternAnalyzer {
     fun analyze(entries: List<ClosedCandleHistory.Entry>): List<Pattern> {
         if (entries.size < 2) return emptyList()
         val recent = entries.takeLast(5)
-        if (recent.zipWithNext().any { (a, b) -> b.id != a.id + 1L }) return emptyList()
+        if (recent.zipWithNext().any { (a, b) -> b.id != a.boundaryId + 1L }) return emptyList()
         val bars = recent.map { e -> e.candle.let { Bar(it.open, it.high, it.low, it.close) } }
         if (bars.any { !valid(it) }) return emptyList()
         val out = mutableListOf<Pattern>()
