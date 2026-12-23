@@ -64,7 +64,7 @@ object MarketScenarioAnalyzer {
                 Scenario.REVERSAL_RISK
             impulseEstablished && counterCount in 1..2 && retracement < 0.65 ->
                 Scenario.PULLBACK
-            recentDirectionCount >= 2 && closeSupportsDirection ->
+            impulseEstablished && recentDirectionCount >= 2 && closeSupportsDirection ->
                 Scenario.CONTINUATION
             else -> Scenario.UNCLEAR
         }

@@ -69,6 +69,22 @@ class MarketScenarioAnalyzerTest {
     }
 
     @Test
+    fun threeBullishCandlesWithoutPriorImpulseAreNotCalledContinuation() {
+        val candles = listOf(
+            entry(1, 1.0000, 1.0002, 0.9998, 1.0000),
+            entry(2, 1.0000, 1.0002, 0.9998, 1.0000),
+            entry(3, 1.0000, 1.0002, 0.9998, 1.0000),
+            entry(4, 1.0000, 1.0002, 0.9998, 1.0000),
+            entry(5, 1.0000, 1.0002, 0.9998, 1.0000),
+            entry(6, 1.0000, 1.0005, 0.9999, 1.0004),
+            entry(7, 1.0004, 1.0009, 1.0003, 1.0008),
+            entry(8, 1.0008, 1.0013, 1.0007, 1.0012)
+        )
+        val result = MarketScenarioAnalyzer.analyze(candles, TechnicalAnalysis.Signal.UP)
+        assertEquals(MarketScenarioAnalyzer.Scenario.UNCLEAR, result.scenario)
+    }
+
+    @Test
     fun noDirectionReturnsUnclear() {
         val result = MarketScenarioAnalyzer.analyze(emptyList(), TechnicalAnalysis.Signal.NONE)
         assertEquals(MarketScenarioAnalyzer.Scenario.UNCLEAR, result.scenario)
