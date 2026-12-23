@@ -1414,7 +1414,7 @@ class ScannerService : Service() {
             signal.boundaryId, System.currentTimeMillis(), signal.direction, outcome, signal.features
         )
         val updated = ManualTradeJournal.append(manualTradeJournal, entry)
-        if (updated.size == manualTradeJournal.size) {
+        if (updated.lastOrNull()?.signalBoundaryId != entry.signalBoundaryId) {
             updateStatus("Этот сигнал уже размечен или запись некорректна.")
             return
         }
