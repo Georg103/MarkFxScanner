@@ -43,7 +43,10 @@ object SignalQualityAssessment {
         // must not produce a 100/100 score when the other independent blocks are unknown.
         val technicalAgreement = domainVotes.values.map { it ?: 0.5 }.average()
         val details = mutableListOf(
-            "Независимые блоки: ${activeDomains.size}/5 • ${domainVotes.filterValues { it == 1.0 }.keys.joinToString().ifBlank { "нет" }} за • ${domainVotes.filterValues { it == 0.0 }.keys.joinToString().ifBlank { "нет" }} против • конфликтующие блоки нейтральны"
+            "Независимые блоки: ${activeDomains.size}/5",
+            "Блоки за: ${domainVotes.filterValues { it == 1.0 }.keys.joinToString().ifBlank { "нет" }}",
+            "Блоки против: ${domainVotes.filterValues { it == 0.0 }.keys.joinToString().ifBlank { "нет" }}",
+            "Конфликтующие блоки нейтральны"
         )
         // A useful technical-only score is shown while the local model is still collecting
         // enough chronological examples. ML contributes only after its holdout validation.
