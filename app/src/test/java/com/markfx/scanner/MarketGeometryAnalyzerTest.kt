@@ -63,6 +63,27 @@ class MarketGeometryAnalyzerTest {
     }
 
     @Test
+    fun confirmsBearishFlagOnlyAfterCloseBreaksPriorRange() {
+        val rows = mutableListOf<ClosedCandleHistory.Entry>()
+        for (i in 0 until 5) {
+            val open = 110.0 - i * 1.2
+            rows.add(entry((i + 1).toLong(), open, open + 0.2, open - 1.2, open - 1.0))
+        }
+        val consolidation = listOf(
+            104.5 to 105.0, 104.7 to 105.2, 104.6 to 105.1,
+            104.75 to 105.25, 104.7 to 105.2, 104.8 to 105.3
+        )
+        consolidation.forEachIndexed { index, pair ->
+            rows.add(entry((index + 6).toLong(), pair.first + 0.1, pair.second, pair.first, pair.first + 0.2))
+        }
+        rows.add(entry(12L, 104.4, 104.7, 102.8, 103.0))
+
+        val findings = MarketGeometryAnalyzer.analyze(rows)
+        assertTrue("Expected confirmed bearish flag, findings=$findings",
+            findings.any { it.bias == MarketGeometryAnalyzer.Bias.DOWN && it.name.contains("Флаг") })
+    }
+
+    @Test
     fun detectsFibonacciRetracementNearThirtyEightPercent() {
         val rows = (1L..20L).map { id ->
             when (id) {
