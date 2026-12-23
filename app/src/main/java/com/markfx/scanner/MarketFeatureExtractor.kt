@@ -34,11 +34,19 @@ object MarketFeatureExtractor {
     )
 
     fun extract(entries: List<ClosedCandleHistory.Entry>): Snapshot {
-        val candles = entries.toList().takeLast(200).map { it.candle }
+        // Never build one feature vector from candles on both sides of a capture gap.
+        // Keep only the newest continuous suffix; older valid candles remain available
+        // for history display but must not contaminate the current model input.
+        val candidates = entries.toList().takeLast(200)
+        val lastGap = (0 until (candidates.size - 1)).lastOrNull { index ->
+            candidates[index + 1].boundaryId != candidates[index].boundaryId + 1L
+        }
+        val continuous = if (lastGap == null) candidates else candidates.drop(lastGap + 1)
+        val candles = continuous.map { it.candle }
         if (candles.size < MIN_CANDLES || candles.any { !valid(it) }) {
             return Snapshot(
                 candles.size, false, FloatArray(FEATURE_COUNT), featureNames,
-                "Недостаточно проверенных OHLC: ${candles.size}/$MIN_CANDLES"
+                "Недостаточно непрерывных проверенных OHLC: ${candles.size}/$MIN_CANDLES"
             )
         }
 
@@ -68,7 +76,8 @@ object MarketFeatureExtractor {
         val body = abs(last.close - last.open)
         val upperWick = last.high - maxOf(last.open, last.close)
         val lowerWick = minOf(last.open, last.close) - last.low
-        val priorRanges = candles.dropLast(1).takeLast(14).map { it.high - it.low }
+        val priorRanges = candles.dropLast(1).takeLast(14)
+            .map { it.high - it.low }.sorted()
         val averageRange = when {
             priorRanges.isEmpty() -> 1e-12
             priorRanges.size % 2 == 0 ->

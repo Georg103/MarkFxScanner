@@ -68,6 +68,25 @@ class MarketFeatureExtractorTest {
     }
 
     @Test
+    fun featureVectorUsesOnlyNewestContinuousCandleSuffix() {
+        val entries = candles().toMutableList()
+        entries[40] = entries[40].copy(boundaryId = 100L)
+        val snapshot = MarketFeatureExtractor.extract(entries)
+        assertFalse(snapshot.ready)
+        assertEquals(19, snapshot.candleCount)
+        assertTrue(snapshot.summary.contains("непрерывных"))
+    }
+
+    @Test
+    fun oldGapDoesNotInvalidateAFullNewestContinuousSuffix() {
+        val entries = candles().toMutableList()
+        entries[10] = entries[10].copy(boundaryId = 100L)
+        val snapshot = MarketFeatureExtractor.extract(entries)
+        assertTrue(snapshot.ready)
+        assertEquals(49, snapshot.candleCount)
+    }
+
+    @Test
     fun invalidOhlcNeverProducesReadySnapshot() {
         val invalid = candles().toMutableList()
         val original = invalid.last()

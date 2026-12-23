@@ -117,6 +117,28 @@ class SignalQualityAssessmentTest {
         assertTrue(result.details.any { it.contains("Структура за") })
     }
 
+    @Test fun neutralCandlePatternDoesNotCountAsOpposingEvidence() {
+        val report = SignalExplanation.Report(
+            "BUY: test", emptyList(),
+            listOf("Свечной паттерн (нейтральный): Доджи — нерешительность рынка"), true
+        )
+        val prediction = MarketAiModel.Prediction(false, null, null, null, "not ready", null, 0)
+        val result = SignalQualityAssessment.evaluate(report, prediction)
+        assertEquals(50, result.score)
+        assertTrue(result.details.any { it.contains("Независимые блоки: 0/5") })
+    }
+
+    @Test fun neutralMarketStructureDoesNotCountAsOpposingEvidence() {
+        val report = SignalExplanation.Report(
+            "BUY: test", emptyList(),
+            listOf("Структура рынка (нейтральная): Возможная двойная вершина — пробой не подтверждён"), true
+        )
+        val prediction = MarketAiModel.Prediction(false, null, null, null, "not ready", null, 0)
+        val result = SignalQualityAssessment.evaluate(report, prediction)
+        assertEquals(50, result.score)
+        assertTrue(result.details.any { it.contains("Независимые блоки: 0/5") })
+    }
+
     @Test fun noDirectionHasNoQualityScore() {
         val report = SignalExplanation.Report("НЕТ СИГНАЛА", emptyList(), emptyList(), false)
         val prediction = MarketAiModel.Prediction(true, 0.6, 0.4, 0.6, "validated", 0.6, 25)

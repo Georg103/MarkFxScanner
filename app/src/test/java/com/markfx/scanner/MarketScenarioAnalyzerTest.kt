@@ -85,6 +85,17 @@ class MarketScenarioAnalyzerTest {
     }
 
     @Test
+    fun discontinuousRecentCandlesCannotFormAValidScenario() {
+        val candles = (1L..8L).map { id ->
+            val open = 1.0 + (id - 1) * 0.0002
+            entry(if (id == 5L) 50L else id, open, open + 0.00025, open - 0.00002, open + 0.0002)
+        }
+        val result = MarketScenarioAnalyzer.analyze(candles, TechnicalAnalysis.Signal.UP)
+        assertEquals(MarketScenarioAnalyzer.Scenario.UNCLEAR, result.scenario)
+        assertTrue(result.opposingFactors.any { it.contains("разрыв") })
+    }
+
+    @Test
     fun noDirectionReturnsUnclear() {
         val result = MarketScenarioAnalyzer.analyze(emptyList(), TechnicalAnalysis.Signal.NONE)
         assertEquals(MarketScenarioAnalyzer.Scenario.UNCLEAR, result.scenario)

@@ -84,7 +84,7 @@ object SignalExplanation {
         oppose.addAll(scenario.opposingFactors)
         structure.forEach { finding ->
             when {
-                finding.bias == MarketStructureAnalyzer.Bias.NEUTRAL -> oppose.add("Структура рынка: ${finding.name} — ${finding.explanation}")
+                finding.bias == MarketStructureAnalyzer.Bias.NEUTRAL -> oppose.add("Структура рынка (нейтральная): ${finding.name} — ${finding.explanation}")
                 proposedDirection == TechnicalAnalysis.Signal.UP && finding.bias == MarketStructureAnalyzer.Bias.UP -> support.add("Структура рынка: ${finding.name} — ${finding.explanation}")
                 proposedDirection == TechnicalAnalysis.Signal.DOWN && finding.bias == MarketStructureAnalyzer.Bias.DOWN -> support.add("Структура рынка: ${finding.name} — ${finding.explanation}")
                 else -> oppose.add("Структура рынка против сигнала: ${finding.name} — ${finding.explanation}")
@@ -93,7 +93,7 @@ object SignalExplanation {
         CandlePatternAnalyzer.analyze(candleEntries).forEach { pattern ->
             when {
                 pattern.bias == CandlePatternAnalyzer.Bias.NEUTRAL ->
-                    oppose.add("Свечной паттерн ${pattern.name}: ${pattern.explanation}")
+                    oppose.add("Свечной паттерн (нейтральный): ${pattern.name} — ${pattern.explanation}")
                 proposedDirection == TechnicalAnalysis.Signal.UP && pattern.bias == CandlePatternAnalyzer.Bias.UP ->
                     support.add("Свечной паттерн ${pattern.name}: ${pattern.explanation}")
                 proposedDirection == TechnicalAnalysis.Signal.DOWN && pattern.bias == CandlePatternAnalyzer.Bias.DOWN ->

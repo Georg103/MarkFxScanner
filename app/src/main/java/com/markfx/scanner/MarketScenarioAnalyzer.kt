@@ -27,10 +27,17 @@ object MarketScenarioAnalyzer {
             return Assessment(Scenario.UNCLEAR, "СЦЕНАРИЙ НЕ ОПРЕДЕЛЁН", null,
                 emptyList(), listOf("Нет направления для сценарного анализа"))
         }
-        val candles = entries.takeLast(WINDOW).map { it.candle }
-        if (candles.size < WINDOW || candles.any { !valid(it) }) {
+        val recentEntries = entries.takeLast(WINDOW)
+        if (recentEntries.size < WINDOW ||
+            recentEntries.zipWithNext().any { (a, b) -> b.boundaryId != a.boundaryId + 1L }
+        ) {
             return Assessment(Scenario.UNCLEAR, "НЕДОСТАТОЧНО ДАННЫХ", null,
-                emptyList(), listOf("Для сценария нужно $WINDOW последовательных проверенных OHLC"))
+                emptyList(), listOf("Для сценария нужно $WINDOW последовательных проверенных OHLC без разрывов"))
+        }
+        val candles = recentEntries.map { it.candle }
+        if (candles.any { !valid(it) }) {
+            return Assessment(Scenario.UNCLEAR, "НЕДОСТАТОЧНО ДАННЫХ", null,
+                emptyList(), listOf("OHLC содержит некорректные значения"))
         }
 
         val expected = if (direction == TechnicalAnalysis.Signal.UP) 1 else -1
