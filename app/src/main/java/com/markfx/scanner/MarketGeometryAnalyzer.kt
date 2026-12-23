@@ -83,7 +83,9 @@ object MarketGeometryAnalyzer {
     ) {
         if (candles.size < 12) return
         val pole = candles.subList(candles.size - 12, candles.size - 7)
-        val consolidation = candles.takeLast(6)
+        // The current candle is the possible breakout candle, not part of the range.
+        val consolidation = candles.subList(candles.size - 6, candles.size - 1)
+        val breakout = candles.last()
         val move = pole.last().close - pole.first().open
         if (abs(move) < range * 3.0) return
         val upward = move > 0.0
@@ -96,14 +98,14 @@ object MarketGeometryAnalyzer {
             (top - pole.last().close) / height
         }
         if (top <= bottom || retracement !in 0.0..0.65 || top - bottom > height * 0.8) return
-        val firstHalf = consolidation.take(3)
+        val firstHalf = consolidation.take(2)
         val secondHalf = consolidation.takeLast(3)
         val narrowing =
             (secondHalf.maxOf { it.high } - secondHalf.minOf { it.low }) <
                 (firstHalf.maxOf { it.high } - firstHalf.minOf { it.low }) * 0.82
         val bias = when {
-            upward && candles.last().close > top + range * 0.12 -> Bias.UP
-            !upward && candles.last().close < bottom - range * 0.12 -> Bias.DOWN
+            upward && breakout.close > top + range * 0.12 -> Bias.UP
+            !upward && breakout.close < bottom - range * 0.12 -> Bias.DOWN
             else -> Bias.NEUTRAL
         }
         val label = if (narrowing) "Вымпел" else "Флаг"
