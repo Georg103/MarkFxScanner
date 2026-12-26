@@ -82,4 +82,31 @@ class MarketTrainingDatasetTest {
         )
         assertEquals(1, dataset.size())
     }
+    @Test
+    fun restoreRejectsLabelsThatDoNotMatchTheirSavedPrices() {
+        val dataset = MarketTrainingDataset()
+        dataset.restore(
+            listOf(
+                MarketTrainingDataset.Entry("A", 1, 1000, 1.0, 1.1, features, MarketTrainingDataset.Outcome.DOWN),
+                MarketTrainingDataset.Entry("A", 2, 2000, 1.1, 1.0, features, MarketTrainingDataset.Outcome.UP),
+                MarketTrainingDataset.Entry("A", 3, 3000, 1.0, 1.0, features, MarketTrainingDataset.Outcome.FLAT)
+            ),
+            null
+        )
+        assertEquals(1, dataset.size())
+        assertEquals(MarketTrainingDataset.Outcome.FLAT, dataset.snapshot().single().outcome)
+    }
+
+    @Test
+    fun restoreKeepsNewestValidDuplicateAndRejectsStalePendingForItsProfile() {
+        val dataset = MarketTrainingDataset()
+        val older = MarketTrainingDataset.Entry("A", 1, 1000, 1.0, 1.1, features, MarketTrainingDataset.Outcome.UP)
+        val newer = older.copy(timestampMillis = 1500, outcomeClose = 1.2)
+        val pending = MarketTrainingDataset.Pending("A", 1, 1400, 1.2, features)
+        dataset.restore(listOf(older, newer), pending)
+        assertEquals(1, dataset.size())
+        assertEquals(1500L, dataset.snapshot().single().timestampMillis)
+        assertNull(dataset.pendingSnapshot())
+    }
+
 }

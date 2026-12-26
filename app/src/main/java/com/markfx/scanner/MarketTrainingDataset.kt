@@ -94,6 +94,8 @@ class MarketTrainingDataset(private val capacity: Int = 1000) {
     @Synchronized
     fun restore(saved: List<Entry>, savedPending: Pending?) {
         entries.clear()
+        // Persisted labels are training targets, so verify them against the saved
+        // reference/outcome prices before allowing them into the learning set.
         val validEntries = saved.asSequence()
             .filter { entry ->
                 entry.profile.isNotBlank() && entry.boundaryId > 0L &&
@@ -101,22 +103,33 @@ class MarketTrainingDataset(private val capacity: Int = 1000) {
                     entry.referenceClose > 0.0 && entry.outcomeClose.isFinite() &&
                     entry.outcomeClose > 0.0 &&
                     entry.features.size == MarketFeatureExtractor.FEATURE_COUNT &&
-                    entry.features.all { it.isFinite() }
+                    entry.features.all { it.isFinite() } &&
+                    when (entry.outcome) {
+                        Outcome.UP -> entry.outcomeClose > entry.referenceClose
+                        Outcome.DOWN -> entry.outcomeClose < entry.referenceClose
+                        Outcome.FLAT -> entry.outcomeClose == entry.referenceClose
+                    }
             }
-            .sortedBy { it.boundaryId }
-            .toList()
-            .distinctBy { it.profile to it.boundaryId }
-            .toList()
+            // If storage contains duplicate versions of one sample, retain the
+            // newest valid record rather than whichever happened to appear first.
+            .groupBy { it.profile to it.boundaryId }
+            .values
+            .mapNotNull { duplicates -> duplicates.maxByOrNull { it.timestampMillis } }
+            .sortedBy { it.timestampMillis }
             .takeLast(capacity)
         validEntries.forEach { entries.addLast(it) }
+
         pending = savedPending?.takeIf { candidate ->
-            candidate.profile.isNotBlank() && candidate.boundaryId > 0L && candidate.timestampMillis > 0L &&
-                candidate.referenceClose.isFinite() && candidate.referenceClose > 0.0 &&
+            candidate.profile.isNotBlank() && candidate.boundaryId > 0L &&
+                candidate.timestampMillis > 0L && candidate.referenceClose.isFinite() &&
+                candidate.referenceClose > 0.0 &&
                 candidate.features.size == MarketFeatureExtractor.FEATURE_COUNT &&
-                candidate.features.all { value -> value.isFinite() } &&
-                (validEntries.lastOrNull()?.let { last ->
-                    last.profile != candidate.profile || candidate.boundaryId > last.boundaryId
-                } ?: true)
+                candidate.features.all { it.isFinite() } &&
+                (validEntries.filter { it.profile == candidate.profile }
+                    .maxByOrNull { it.boundaryId }?.let { last ->
+                        candidate.boundaryId > last.boundaryId &&
+                            candidate.timestampMillis > last.timestampMillis
+                    } ?: true)
         }
     }
 
