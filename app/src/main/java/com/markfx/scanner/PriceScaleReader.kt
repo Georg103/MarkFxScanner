@@ -180,7 +180,7 @@ object PriceScaleReader {
         val slopes = ordered.zipWithNext().map { (a, b) ->
             (a.price - b.price) / (b.y - a.y)
         }.filter { it.isFinite() && it > 0.0 }.sorted()
-        if (slopes.size < 2) return null
+        if (slopes.isEmpty()) return null
         val middle = slopes.size / 2
         val medianSlope = if (slopes.size % 2 == 0) {
             (slopes[middle - 1] + slopes[middle]) / 2.0
