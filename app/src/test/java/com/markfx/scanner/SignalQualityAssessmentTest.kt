@@ -176,6 +176,46 @@ class SignalQualityAssessmentTest {
         assertTrue(result.details.any { it.contains("Независимые блоки: 0/5") })
     }
 
+
+    @Test fun continuationScenarioCountsAsStructuralSupport() {
+        val report = SignalExplanation.Report(
+            "BUY: test",
+            listOf("Сценарий: последние свечи сохраняют направление и закрытие поддерживает движение"),
+            emptyList(),
+            true
+        )
+        val prediction = MarketAiModel.Prediction(false, null, null, null, "not ready", null, 0)
+        val result = SignalQualityAssessment.evaluate(report, prediction)
+        assertEquals(60, result.score)
+        assertTrue(result.details.any { it.contains("Структура за") })
+    }
+
+    @Test fun ambiguousScenarioIsNeutralNotOpposingEvidence() {
+        val report = SignalExplanation.Report(
+            "BUY: test",
+            emptyList(),
+            listOf("Предупреждение: сценарий неоднозначен — последние свечи не подтверждают ни продолжение, ни разворот"),
+            true
+        )
+        val prediction = MarketAiModel.Prediction(false, null, null, null, "not ready", null, 0)
+        val result = SignalQualityAssessment.evaluate(report, prediction)
+        assertEquals(50, result.score)
+        assertTrue(result.details.any { it.contains("Независимые блоки: 0/5") })
+    }
+
+    @Test fun reversalRiskScenarioCountsAgainstProposedDirection() {
+        val report = SignalExplanation.Report(
+            "BUY: test",
+            emptyList(),
+            listOf("Сценарий: закрытие пробило локальную структуру против сигнала — повышен риск разворота"),
+            true
+        )
+        val prediction = MarketAiModel.Prediction(false, null, null, null, "not ready", null, 0)
+        val result = SignalQualityAssessment.evaluate(report, prediction)
+        assertEquals(40, result.score)
+        assertTrue(result.details.any { it.contains("Структура против") })
+    }
+
     @Test fun noDirectionHasNoQualityScore() {
         val report = SignalExplanation.Report("НЕТ СИГНАЛА", emptyList(), emptyList(), false)
         val prediction = MarketAiModel.Prediction(true, 0.6, 0.4, 0.6, "validated", 0.6, 25)
