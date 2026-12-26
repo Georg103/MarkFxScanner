@@ -128,20 +128,26 @@ object SignalExplanation {
             // Neutral EMA/MACD values are not directional confirmation.
             val emaAligned = result.emaVote == proposedDirection
             val macdAligned = result.macdVote == proposedDirection
+            val emaOpposes = result.emaVote != TechnicalAnalysis.Signal.NONE && !emaAligned
             if (emaAligned) support.add("EMA 9 и EMA 21 подтверждают направление сигнала")
-            else oppose.add("EMA 9 и EMA 21 не подтверждают направление сигнала")
+            else if (emaOpposes) oppose.add("EMA 9 и EMA 21 противоречат направлению сигнала")
+            else oppose.add("EMA 9 и EMA 21 нейтральны: направленного подтверждения нет")
+            val macdOpposes = result.macdVote != TechnicalAnalysis.Signal.NONE && !macdAligned
             if (macdAligned) support.add("MACD подтверждает направление импульса")
-            else oppose.add("MACD не подтверждает направление импульса")
+            else if (macdOpposes) oppose.add("MACD противоречит направлению импульса")
+            else oppose.add("MACD нейтрален: направленного подтверждения нет")
 
             val rsiAligned = result.rsiVote == proposedDirection
+            val rsiOpposes = result.rsiVote != TechnicalAnalysis.Signal.NONE && !rsiAligned
             val rsiExtreme = if (proposedDirection == TechnicalAnalysis.Signal.UP) rsi >= 70.0 else rsi <= 30.0
             val priceActionAligned = result.priceActionSignal == proposedDirection
             if (priceActionAligned) support.add("Движение последних закрытий подтверждает направление")
             else if (result.priceActionSignal != TechnicalAnalysis.Signal.NONE) oppose.add("Последнее движение цены противоречит направлению сигнала")
             when {
                 rsiAligned -> support.add("RSI ${"%.1f".format(rsi)} находится в зоне, поддерживающей сигнал")
+                rsiOpposes -> oppose.add("RSI ${"%.1f".format(rsi)} противоречит направлению сигнала")
                 rsiExtreme -> oppose.add("RSI ${"%.1f".format(rsi)} в экстремальной зоне — возможен откат")
-                else -> oppose.add("RSI ${"%.1f".format(rsi)} не подтверждает направление сигнала")
+                else -> oppose.add("RSI ${"%.1f".format(rsi)} нейтрален: направленного подтверждения нет")
             }
         }
 

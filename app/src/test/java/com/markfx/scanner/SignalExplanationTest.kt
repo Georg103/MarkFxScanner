@@ -101,7 +101,20 @@ class SignalExplanationTest {
         assertTrue(report.isActionable)
         assertFalse(report.supportingFactors.any { it.contains("EMA 9") })
         assertFalse(report.supportingFactors.any { it.contains("MACD") })
-        assertTrue(report.opposingFactors.any { it.contains("EMA 9") })
-        assertTrue(report.opposingFactors.any { it.contains("MACD") })
+        assertTrue(report.opposingFactors.any { it.contains("EMA 9") && it.contains("нейтральны") })
+        assertTrue(report.opposingFactors.any { it.contains("MACD") && it.contains("нейтрален") })
     }
+    @Test
+    fun oppositeIndicatorVotesAreDistinguishedFromNeutralVotes() {
+        val opposite = bullishResult().copy(
+            emaVote = TechnicalAnalysis.Signal.DOWN,
+            macdVote = TechnicalAnalysis.Signal.DOWN,
+            rsiVote = TechnicalAnalysis.Signal.DOWN
+        )
+        val report = SignalExplanation.from(opposite, true)
+        assertTrue(report.opposingFactors.any { it.contains("EMA 9") && it.contains("противоречат") })
+        assertTrue(report.opposingFactors.any { it.contains("MACD") && it.contains("противоречит") })
+        assertTrue(report.opposingFactors.any { it.contains("RSI") && it.contains("противоречит") })
+    }
+
 }
