@@ -67,4 +67,34 @@ class SignalOutcomeAuditTest {
         assertEquals(1, audit.stats().wins)
         assertEquals(SignalOutcomeAudit.Direction.SELL, audit.pendingSnapshot()?.direction)
     }
+
+    @Test fun restoreDeduplicatesRepeatedResolvedSignals() {
+        val audit = SignalOutcomeAudit()
+        val first = SignalOutcomeAudit.Entry(
+            5, 500, SignalOutcomeAudit.Direction.BUY, 1.0,
+            6, 600, 1.1, SignalOutcomeAudit.Outcome.WIN, "first"
+        )
+        val duplicate = first.copy(
+            timestampMillis = 510,
+            exitTimestampMillis = 610,
+            reason = "duplicate"
+        )
+        audit.restore(listOf(first, duplicate), null)
+        assertEquals(1, audit.stats().total)
+        assertEquals(1, audit.stats().wins)
+        assertEquals("duplicate", audit.snapshot().single().reason)
+    }
+
+    @Test fun restoreRejectsPendingSignalOlderThanLastResolvedAudit() {
+        val audit = SignalOutcomeAudit()
+        val entry = SignalOutcomeAudit.Entry(
+            5, 500, SignalOutcomeAudit.Direction.BUY, 1.0,
+            6, 600, 1.1, SignalOutcomeAudit.Outcome.WIN, "resolved"
+        )
+        val stalePending = SignalOutcomeAudit.Pending(
+            6, 590, SignalOutcomeAudit.Direction.SELL, 1.1, "stale"
+        )
+        audit.restore(listOf(entry), stalePending)
+        assertNull(audit.pendingSnapshot())
+    }
 }

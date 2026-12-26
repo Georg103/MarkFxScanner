@@ -81,7 +81,7 @@ class SignalOutcomeAudit(private val capacity: Int = 500) {
     @Synchronized
     fun restore(saved: List<Entry>, savedPending: Pending?) {
         entries.clear()
-        saved.toList().asSequence().filter {
+        val validEntries = saved.asSequence().filter {
             it.boundaryId > 0L && it.timestampMillis > 0L &&
                 it.exitBoundaryId == it.boundaryId + 1L &&
                 it.exitTimestampMillis > it.timestampMillis &&
@@ -92,12 +92,21 @@ class SignalOutcomeAudit(private val capacity: Int = 500) {
                     Outcome.WIN -> if (it.direction == Direction.BUY) it.exitClose > it.entryClose else it.exitClose < it.entryClose
                     Outcome.LOSS -> if (it.direction == Direction.BUY) it.exitClose < it.entryClose else it.exitClose > it.entryClose
                 }
-        }.sortedBy { it.timestampMillis }.toList().takeLast(capacity).forEach { entries.addLast(it) }
-        val lastResolvedBoundary = entries.lastOrNull()?.exitBoundaryId
+        }
+            // Repeated persisted records must not inflate research statistics.
+            .groupBy { it.boundaryId to it.direction }
+            .values
+            .mapNotNull { duplicates -> duplicates.maxByOrNull { it.timestampMillis } }
+            .sortedWith(compareBy<Entry> { it.timestampMillis }.thenBy { it.boundaryId })
+            .takeLast(capacity)
+        validEntries.forEach { entries.addLast(it) }
+        val lastResolved = entries.lastOrNull()
         pending = savedPending?.takeIf { candidate ->
             candidate.boundaryId > 0L && candidate.timestampMillis > 0L &&
                 candidate.entryClose.isFinite() && candidate.entryClose > 0.0 &&
-                (lastResolvedBoundary == null || candidate.boundaryId >= lastResolvedBoundary)
+                (lastResolved == null ||
+                    (candidate.boundaryId >= lastResolved.exitBoundaryId &&
+                        candidate.timestampMillis >= lastResolved.exitTimestampMillis))
         }
     }
 
