@@ -78,6 +78,9 @@ class ScannerService : Service() {
     @Volatile private var externalQuote: ExternalQuoteClient.Quote? = null
     @Volatile private var externalQuoteStatus = "ожидаем распознавание обычной валютной пары"
     private var frameCount = 0
+    // Reused on the single capture thread: avoids allocating a full-screen
+    // RGBA byte array for every analyzed frame (often several MB per frame).
+    private var frameBuffer = ByteArray(0)
     private var lastStatusUiFrame = 0
     private var lastDetailsUiFrame = 0
     private var lastCaptureUiFrame = 0
@@ -498,8 +501,12 @@ class ScannerService : Service() {
         if (frameCount % 3 != 0) return
 
         val buffer = plane.buffer
-        val bytes = ByteArray(buffer.remaining())
-        buffer.get(bytes)
+        val byteCount = buffer.remaining()
+        if (frameBuffer.size != byteCount) frameBuffer = ByteArray(byteCount)
+        buffer.get(frameBuffer)
+        // All pixel/OCR readers copy their required crop synchronously before
+        // returning; this array is not retained by asynchronous ML Kit callbacks.
+        val bytes = frameBuffer
         // Координаты собственной панели на экране исключаются из анализа графика.
         val overlayRect = panel?.let { view ->
             val location = IntArray(2)
