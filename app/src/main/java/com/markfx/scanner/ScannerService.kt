@@ -166,6 +166,12 @@ class ScannerService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         createNotificationChannel()
         startForeground(NOTIFICATION_ID, buildNotification())
+        // A second permission result can reach an already-running Service.
+        // Do not replace its projection/thread/reader and leak the previous capture pipeline.
+        if (projection != null) {
+            updateCapture("Сканер уже активен • повторный запуск пропущен")
+            return START_NOT_STICKY
+        }
         val resultCode = intent?.getIntExtra(EXTRA_RESULT_CODE, 0) ?: 0
         @Suppress("DEPRECATION")
         val data = intent?.getParcelableExtra<Intent>(EXTRA_RESULT_DATA)
