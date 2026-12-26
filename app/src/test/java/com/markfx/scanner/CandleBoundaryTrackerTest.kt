@@ -48,6 +48,18 @@ class CandleBoundaryTrackerTest {
         assertTrue(tracker.observe(10).boundaryDetected)
     }
 
+    @Test fun changingTimeframeDoesNotLookLikeCandleRollover() {
+        val tracker = CandleBoundaryTracker()
+        tracker.observe(2, 10)
+        tracker.observe(1, 10)
+
+        val changedPeriod = tracker.observe(60, 60)
+
+        assertFalse(changedPeriod.boundaryDetected)
+        assertEquals(1, changedPeriod.stableReads)
+        assertFalse(tracker.observe(59, 60).boundaryDetected)
+    }
+
     @Test fun resetStartsFreshObservationSequence() {
         val tracker = CandleBoundaryTracker()
         tracker.observe(1); tracker.observe(1); tracker.reset()

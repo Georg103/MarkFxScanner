@@ -8,12 +8,31 @@ class CandleBoundaryTracker {
     data class Observation(val boundaryDetected: Boolean, val stableReads: Int)
 
     private var previousSeconds: Int? = null
+    private var previousPeriodSeconds: Int? = null
     private var stableReads = 0
     private var reachedFinalSeconds = false
     private var missedReads = 0
 
     @Synchronized
     fun observe(seconds: Int?, periodSeconds: Int = 10): Observation {
+        if (periodSeconds <= 0) {
+            resetSequence()
+            return Observation(false, stableReads)
+        }
+        // A countdown from a different timeframe must start a fresh sequence.
+        // Otherwise 00:01 on S10 followed by 01:00 on M1 can look like rollover.
+        if (previousPeriodSeconds != null && previousPeriodSeconds != periodSeconds) {
+            resetSequence()
+            previousPeriodSeconds = periodSeconds
+            if (seconds == null) return Observation(false, stableReads)
+            if (seconds !in 0..periodSeconds) return Observation(false, stableReads)
+            previousSeconds = seconds
+            stableReads = 1
+            reachedFinalSeconds = seconds <= 3
+            return Observation(false, stableReads)
+        }
+        previousPeriodSeconds = periodSeconds
+
         if (seconds == null) {
             // Sparse OCR can miss more than one sample while the live price marker
             // crosses the timer. At a 6-frame sampling interval, tolerate two
@@ -23,7 +42,7 @@ class CandleBoundaryTracker {
             resetSequence()
             return Observation(false, stableReads)
         }
-        if (periodSeconds <= 0 || seconds !in 0..periodSeconds) {
+        if (seconds !in 0..periodSeconds) {
             resetSequence()
             return Observation(false, stableReads)
         }
@@ -70,5 +89,6 @@ class CandleBoundaryTracker {
         reachedFinalSeconds = false
         missedReads = 0
         previousSeconds = null
+        previousPeriodSeconds = null
     }
 }
