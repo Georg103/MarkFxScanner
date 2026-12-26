@@ -490,8 +490,12 @@ class ScannerService : Service() {
         captureHandler = Handler(captureThread!!.looper)
         imageReader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
         imageReader?.setOnImageAvailableListener({ reader ->
-            val image = reader.acquireLatestImage() ?: return@setOnImageAvailableListener
+            var image: Image? = null
             try {
+                // acquireLatestImage can itself throw when the reader is closing
+                // or its small image queue is exhausted. Keep it inside the same
+                // per-frame guard as analysis so one bad callback cannot kill capture.
+                image = reader.acquireLatestImage() ?: return@setOnImageAvailableListener
                 val hadError = lastCaptureError.isNotBlank()
                 analyzeFrame(image)
                 lastCaptureError = ""
@@ -503,7 +507,7 @@ class ScannerService : Service() {
                     updateCapture("ОШИБКА ОБРАБОТКИ КАДРА • $message")
                 }
             } finally {
-                image.close()
+                image?.close()
             }
         }, captureHandler)
         val callback = object : MediaProjection.Callback() {
