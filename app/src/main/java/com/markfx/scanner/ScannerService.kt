@@ -65,6 +65,7 @@ class ScannerService : Service() {
     @Volatile private var activeChartTimeframe = "S10"
     @Volatile private var autoProfileDetectionEnabled = true
     @Volatile private var assetOcrRunning = false
+    @Volatile private var profileGeneration = 0L
     private var lastAssetCandidate = ""
     private var stableAssetReads = 0
     private var captureText: TextView? = null
@@ -720,10 +721,12 @@ class ScannerService : Service() {
             // по которому читался таймер, а не на более новом кадре из callback.
             val timerReadFrame = frameCount
             val closeAtTimerRead = latestStableSnapshot
+            val timerProfileGeneration = profileGeneration
             CandleTimerReader.read(bytes, image.width, image.height, plane.rowStride, plane.pixelStride) { reading ->
                 // ML Kit may invoke its callback on a worker thread. Apply all timer
                 // state changes on the capture thread so they cannot race analyzeFrame().
                 captureHandler?.post {
+                if (timerProfileGeneration != profileGeneration) return@post
                 candleTimerRunning = false
                 if (reading == null) {
                     candleBoundaryTracker.observe(null)
@@ -894,8 +897,10 @@ class ScannerService : Service() {
         // OCR выполняется периодически, а не на каждом кадре, чтобы не перегружать устройство.
         if (frameCount % 90 == 0 && !assetOcrRunning) {
             assetOcrRunning = true
+            val assetProfileGeneration = profileGeneration
             AssetProfileReader.read(bytes, image.width, image.height, plane.rowStride, plane.pixelStride) { asset ->
                 captureHandler?.post {
+                    if (assetProfileGeneration != profileGeneration) return@post
                     assetOcrRunning = false
                     if (asset == null) {
                         // Один неудачный OCR-кадр не означает смену актива.
@@ -915,11 +920,13 @@ class ScannerService : Service() {
         if ((frameCount % 45 == 0 || priceScaleReadFrame < 0 || frameCount - priceScaleReadFrame > 45) && !priceOcrRunning) {
             priceOcrRunning = true
             val priceReadFrame = frameCount
+            val priceProfileGeneration = profileGeneration
             PriceScaleReader.read(bytes, image.width, image.height, plane.rowStride, plane.pixelStride) { levels, recognized ->
                 // OCR callback выполняется вне capture-потока. Публикуем результат
                 // через тот же Handler, что и analyzeFrame(), чтобы состояние шкалы
                 // и флаг выполнения не читались/записывались одновременно из разных потоков.
                 captureHandler?.post {
+                    if (priceProfileGeneration != profileGeneration) return@post
                     priceOcrRunning = false
                     priceScaleLevels = levels
                     priceScaleReadFrame = priceReadFrame
@@ -1035,7 +1042,12 @@ class ScannerService : Service() {
         }
     }
     private fun updateChartProfileButton() {
-        chartProfileButton?.text = "ГРАФИК: $activeChartProfile • " + (if (autoProfileDetectionEnabled) "АВТО" else "РУЧНОЙ") + " • СМЕНИТЬ"
+        val button = chartProfileButton ?: return
+        val label = "ГРАФИК: $activeChartProfile • " +
+            (if (autoProfileDetectionEnabled) "АВТО" else "РУЧНОЙ") + " • СМЕНИТЬ"
+        button.post {
+            if (chartProfileButton === button) button.text = label
+        }
     }
 
     private fun showChartProfileDialog() {
@@ -1077,8 +1089,11 @@ class ScannerService : Service() {
                     }
                     autoProfileDetectionEnabled = false
                     chartProfileSettings.edit().putBoolean("auto_profile_detection", false).apply()
-                    if (selected != activeChartProfile) switchChartProfile(selected)
-                    updateStatus("Ручной профиль закреплён: $activeChartProfile")
+                    if (selected != activeChartProfile) {
+                        switchChartProfile(selected)
+                    } else {
+                        updateStatus("Ручной профиль закреплён: $activeChartProfile")
+                    }
                 }
                 updateChartProfileButton()
                 dialog.dismiss()
@@ -1089,6 +1104,18 @@ class ScannerService : Service() {
     }
 
     private fun switchChartProfile(profile: String) {
+        // Profile state is shared with the capture pipeline. Serialize all switches
+        // on its handler instead of racing UI-thread changes against frame analysis.
+        val handler = captureHandler
+        if (handler != null && Looper.myLooper() != handler.looper) {
+            handler.post { switchChartProfile(profile) }
+            return
+        }
+        if (profile == activeChartProfile) return
+        profileGeneration++
+        candleTimerRunning = false
+        assetOcrRunning = false
+        priceOcrRunning = false
         persistClosedCandleHistory()
         persistMarketTrainingDataset()
         activeChartProfile = profile
