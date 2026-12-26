@@ -27,6 +27,21 @@ object OHLCRecognizer {
     }
     private data class Body(val x: Int, val direction: Int, val top: Int, val bottom: Int)
 
+    /**
+     * Classifies candle-body pixels conservatively. Anti-aliased edges can be
+     * much less saturated than the center, so use relative channel dominance
+     * rather than requiring the strong colors seen in the middle of a body.
+     * Grey, blue and near-neutral pixels remain unclassified.
+     */
+    internal fun colorDirection(r: Int, g: Int, b: Int): Int {
+        if (r !in 0..255 || g !in 0..255 || b !in 0..255) return 0
+        return when {
+            g >= 90 && g - r >= 22 && g - b >= 12 -> 1
+            r >= 90 && r - g >= 22 && r - b >= 12 -> -1
+            else -> 0
+        }
+    }
+
     /** Проверяет числовые инварианты OHLC и согласованность направления тела. */
     internal fun isValidOhlc(open: Double, high: Double, low: Double, close: Double, direction: Int): Boolean {
         if (!open.isFinite() || !high.isFinite() || !low.isFinite() || !close.isFinite()) return false
@@ -60,11 +75,7 @@ object OHLCRecognizer {
             val r = bytes[i].toInt() and 255
             val g = bytes[i + 1].toInt() and 255
             val b = bytes[i + 2].toInt() and 255
-            return when {
-                g >= 100 && g - r >= 35 && g - b >= 20 -> 1
-                r >= 115 && r - g >= 38 && r - b >= 25 -> -1
-                else -> 0
-            }
+            return colorDirection(r, g, b)
         }
 
         // A body is wide on the same scan row. A narrow wick alone cannot pass.
