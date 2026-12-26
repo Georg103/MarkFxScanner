@@ -82,6 +82,9 @@ object SignalQualityAssessment {
 
     private fun belongsToDomain(factor: String, domain: String): Boolean {
         val value = factor.lowercase(java.util.Locale.ROOT)
+        // A scenario is one structural assessment. Its explanatory words such as
+        // "movement" or "reversal" must not double-count it as momentum or candle evidence.
+        if (value.contains("сценарий:")) return domain == "Структура"
         return when (domain) {
             "Тренд" -> listOf("ema", "режим:", "тренд").any { value.contains(it) }
             "Импульс" -> listOf("macd", "rsi", "движение последних закрытий", "движение цены").any { value.contains(it) }
