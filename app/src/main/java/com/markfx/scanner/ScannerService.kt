@@ -794,8 +794,28 @@ class ScannerService : Service() {
                             boundaryEntries,
                             boundaryIndicators?.signal ?: TechnicalAnalysis.Signal.NONE
                         )
-                        // Публикуем новую оценку только после перехода к новой свече.
-                        refreshClosedSignalSnapshot()
+                        // A rejected close must not refresh the lifetime of a signal
+                        // derived from older candles. Invalidate it until a new
+                        // validated close arrives.
+                        if (acceptedClose) {
+                            refreshClosedSignalSnapshot()
+                        } else {
+                            val rejectedReport = SignalExplanation.Report(
+                                "НЕТ СИГНАЛА — последнее закрытие не подтверждено",
+                                listOf("Ожидаем корректную свечу с проверенными OHLC и таймером"),
+                                listOf("Предыдущий сигнал не продлевается после пропуска закрытия"),
+                                false
+                            )
+                            cachedClosedSignalReport = rejectedReport
+                            cachedClosedSignalState = SignalPresentation.create(
+                                rejectedReport,
+                                hasValidatedCloseHistory = closedCandleHistory.closes().size >= 35,
+                                boundaryId = candleBoundaryCount.toLong(),
+                                sourceFrame = timerReadFrame,
+                                currentFrame = timerReadFrame
+                            )
+                            updateSignalExplanation(rejectedReport)
+                        }
                         val boundaryState = cachedClosedSignalState
                             ?: SignalPresentation.create(
                                 SignalExplanation.from(
@@ -1085,6 +1105,7 @@ class ScannerService : Service() {
         loadClosedCandleHistory()
         loadSignalJournal()
         loadManualTradeJournal()
+        loadSignalOutcomeAudit()
         loadMarketTrainingDataset()
         updateChartProfileButton()
         cachedClosedSignalReport = null

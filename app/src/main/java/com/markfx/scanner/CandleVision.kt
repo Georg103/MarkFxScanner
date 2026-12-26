@@ -70,11 +70,7 @@ object CandleVision {
                 val r = bytes[index].toInt() and 0xff
                 val g = bytes[index + 1].toInt() and 0xff
                 val b = bytes[index + 2].toInt() and 0xff
-                val direction = if (coveredByOverlay) 0 else when {
-                    g >= 100 && g - r >= 35 && g - b >= 20 -> 1
-                    r >= 115 && r - g >= 38 && r - b >= 25 -> -1
-                    else -> 0
-                }
+                val direction = if (coveredByOverlay) 0 else OHLCRecognizer.colorDirection(r, g, b)
                 if (direction != 0 && direction == runDirection && y == previousY + 1) {
                     previousY = y
                 } else {
@@ -240,8 +236,7 @@ object CandleVision {
             val b = bytes[index + 2].toInt() and 0xff
             val max = maxOf(r, g, b)
             val min = minOf(r, g, b)
-            val colored = (g >= 100 && g - r >= 35 && g - b >= 20) ||
-                (r >= 115 && r - g >= 38 && r - b >= 25)
+            val colored = OHLCRecognizer.colorDirection(r, g, b) != 0
             val neutral = max - min <= 32 && max in 55..220
             return colored || neutral
         }

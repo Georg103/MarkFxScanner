@@ -60,6 +60,17 @@ class SignalPresentationTest {
     }
 
     @Test
+    fun rejectedCloseReportCannotKeepAnOldBuyActionable() {
+        val rejected = report(false, "НЕТ СИГНАЛА — последнее закрытие не подтверждено")
+        val state = SignalPresentation.create(
+            rejected, true, 9L, 300, 300
+        )
+        assertEquals(SignalPresentation.Direction.NONE, state.direction)
+        assertEquals("НЕТ СИГНАЛА", state.headline)
+        assertTrue(state.explanation.contains("последнее закрытие не подтверждено"))
+    }
+
+    @Test
     fun noSignalIsNeverActionableEvent() {
         val state = SignalPresentation.create(report(false, "НЕТ СИГНАЛА"), true, 1L, 5, 5)
         assertFalse(SignalPresentation.isNewActionable(null, state))

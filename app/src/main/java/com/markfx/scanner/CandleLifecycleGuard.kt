@@ -1,11 +1,10 @@
 package com.markfx.scanner
 
 /**
- * Shadow validation for the full candle lifecycle.
+ * Authoritative validation for the full candle lifecycle.
  *
- * It checks that a close belongs to the timeframe currently being scanned,
- * comes from a fresh price-scale calibration, and is recorded only once.
- * This guard intentionally does not alter the production history yet.
+ * A close must match the active timeframe, come from a fresh price-scale
+ * calibration, remain stable across frames, and be recorded only once.
  */
 class CandleLifecycleGuard(
     private val requiredStableFrames: Int = 3,
