@@ -27,10 +27,17 @@ class CandleBoundaryTrackerTest {
         assertTrue(tracker.observe(10).boundaryDetected)
     }
 
-    @Test fun repeatedMissedOcrSamplesResetCountdown() {
+    @Test fun twoMissedOcrSamplesDoNotLoseRollover() {
+        val tracker = CandleBoundaryTracker()
+        tracker.observe(2); tracker.observe(1); tracker.observe(0)
+        tracker.observe(null); tracker.observe(null)
+        assertTrue(tracker.observe(10).boundaryDetected)
+    }
+
+    @Test fun threeConsecutiveMissedOcrSamplesResetCountdown() {
         val tracker = CandleBoundaryTracker()
         tracker.observe(1); tracker.observe(1)
-        tracker.observe(null)
+        tracker.observe(null); tracker.observe(null)
         assertEquals(0, tracker.observe(null).stableReads)
         assertFalse(tracker.observe(10).boundaryDetected)
     }

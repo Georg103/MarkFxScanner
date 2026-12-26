@@ -15,10 +15,11 @@ class CandleBoundaryTracker {
     @Synchronized
     fun observe(seconds: Int?, periodSeconds: Int = 10): Observation {
         if (seconds == null) {
-            // One missed OCR sample is common when the live price marker moves.
-            // Keep the last countdown state briefly instead of disarming a rollover.
+            // Sparse OCR can miss more than one sample while the live price marker
+            // crosses the timer. At a 6-frame sampling interval, tolerate two
+            // misses (~0.5 s at 24 fps); reset only after a third consecutive miss.
             missedReads++
-            if (missedReads <= 1) return Observation(false, stableReads)
+            if (missedReads <= 2) return Observation(false, stableReads)
             resetSequence()
             return Observation(false, stableReads)
         }
