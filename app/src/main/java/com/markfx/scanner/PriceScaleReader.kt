@@ -173,6 +173,23 @@ object PriceScaleReader {
             y >= a.y && y <= b.y && b.y > a.y && b.price < a.price
         } ?: return null
         val (topLevel, bottomLevel) = pair
+        // A monotonic OCR scale can still contain a misread digit. Compare this
+        // interval's price-per-pixel slope with the median of the full scale.
+        // Do not interpolate through a single extreme interval: that would turn
+        // one OCR typo into plausible-looking but false OHLC prices.
+        val slopes = ordered.zipWithNext().map { (a, b) ->
+            (a.price - b.price) / (b.y - a.y)
+        }.filter { it.isFinite() && it > 0.0 }.sorted()
+        if (slopes.size < 2) return null
+        val middle = slopes.size / 2
+        val medianSlope = if (slopes.size % 2 == 0) {
+            (slopes[middle - 1] + slopes[middle]) / 2.0
+        } else slopes[middle]
+        val localSlope = (topLevel.price - bottomLevel.price) /
+            (bottomLevel.y - topLevel.y)
+        if (!medianSlope.isFinite() || medianSlope <= 0.0 ||
+            localSlope < medianSlope * 0.25 || localSlope > medianSlope * 4.0
+        ) return null
         val fraction = (y - topLevel.y) / (bottomLevel.y - topLevel.y)
         return topLevel.price + (bottomLevel.price - topLevel.price) * fraction
     }

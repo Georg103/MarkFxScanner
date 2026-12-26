@@ -67,6 +67,19 @@ class PriceScaleReaderTest {
     }
 
     @Test
+    fun refusesInterpolationThroughAnExtremeOcrScaleInterval() {
+        val levels = listOf(
+            level(1.1200, 100f),
+            level(1.1100, 200f),
+            level(1.0500, 300f), // monotonic, but likely a misread digit
+            level(1.0400, 400f)
+        )
+        assertEquals(1.1150, PriceScaleReader.priceAtY(150f, levels)!!, 0.0000001)
+        assertNull(PriceScaleReader.priceAtY(250f, levels))
+        assertEquals(1.0450, PriceScaleReader.priceAtY(350f, levels)!!, 0.0000001)
+    }
+
+    @Test
     fun spacingDiagnosticNeedsEnoughLevels() {
         assertTrue(
             PriceScaleReader.spacingDiagnostic(listOf(level(1.1, 100f), level(1.09, 200f)))
