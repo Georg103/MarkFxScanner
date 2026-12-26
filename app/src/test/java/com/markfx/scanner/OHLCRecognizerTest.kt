@@ -5,6 +5,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OHLCRecognizerTest {
+    @Test
+    fun recognizesAntiAliasedGreenAndRedBodyPixels() {
+        assertEquals(1, OHLCRecognizer.colorDirection(150, 172, 158))
+        assertEquals(-1, OHLCRecognizer.colorDirection(180, 155, 160))
+    }
+
+    @Test
+    fun keepsNeutralAndBluePixelsUnclassified() {
+        assertEquals(0, OHLCRecognizer.colorDirection(160, 155, 158))
+        assertEquals(0, OHLCRecognizer.colorDirection(100, 140, 190))
+    }
+
     private val width = 200
     private val height = 200
     private val pixelStride = 4
