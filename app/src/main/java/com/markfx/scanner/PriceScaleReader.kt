@@ -64,32 +64,39 @@ object PriceScaleReader {
         val enlarged = Bitmap.createScaledBitmap(crop, cropWidth * scale, cropHeight * scale, true)
         crop.recycle()
 
-        recognizer.process(InputImage.fromBitmap(enlarged, 0))
-            .addOnSuccessListener { result ->
-                val levels = result.textBlocks.flatMap { it.lines }.mapNotNull { line ->
-                    val match = Regex("\\d+[.,]\\d{3,}").find(line.text) ?: return@mapNotNull null
-                    val normalized = match.value.replace(',', '.')
-                    val price = normalized.toDoubleOrNull() ?: return@mapNotNull null
-                    val box = line.boundingBox ?: return@mapNotNull null
-                    val y = top + box.centerY() / scale.toFloat()
-                    // Текущая цена часто выводится в яркой синей плашке на горизонтальной линии.
-                    // Не считаем её делением шкалы: проверяем цвет фона справа от текста.
-                    if (hasBlueMarker(pixels, cropWidth, cropHeight, box, scale)) return@mapNotNull null
-                    PriceLevel(price, y, match.value, left + box.centerX() / scale.toFloat())
-                }.distinctBy { it.label to it.y.toInt() }.sortedBy { it.y }.take(12)
+        val task = try {
+            recognizer.process(InputImage.fromBitmap(enlarged, 0))
+        } catch (_: Exception) {
+            enlarged.recycle()
+            onResult(emptyList(), "ошибка запуска OCR ценовой шкалы")
+            return
+        }
+        task.addOnCompleteListener { completed ->
+            try {
+                val levels = if (completed.isSuccessful) {
+                    completed.result.textBlocks.flatMap { it.lines }.mapNotNull { line ->
+                        val match = Regex("\\d+[.,]\\d{3,}").find(line.text)
+                            ?: return@mapNotNull null
+                        val normalized = match.value.replace(',', '.')
+                        val price = normalized.toDoubleOrNull() ?: return@mapNotNull null
+                        val box = line.boundingBox ?: return@mapNotNull null
+                        val y = top + box.centerY() / scale.toFloat()
+                        if (hasBlueMarker(pixels, cropWidth, cropHeight, box, scale)) return@mapNotNull null
+                        PriceLevel(price, y, match.value, left + box.centerX() / scale.toFloat())
+                    }.distinctBy { it.label to it.y.toInt() }.sortedBy { it.y }.take(12)
+                } else emptyList()
 
                 val description = if (levels.isEmpty()) {
-                    "подписи цены не распознаны"
+                    if (completed.isSuccessful) "подписи цены не распознаны"
+                    else "ошибка чтения ценовой шкалы"
                 } else {
                     levels.joinToString(" | ") { "${it.label} (X=${it.x.toInt()}, Y=${it.y.toInt()})" }
                 }
                 onResult(levels, description)
-                enlarged.recycle()
+            } finally {
+                if (!enlarged.isRecycled) enlarged.recycle()
             }
-            .addOnFailureListener {
-                enlarged.recycle()
-                onResult(emptyList(), "ошибка чтения ценовой шкалы")
-            }
+        }
     }
 
     private fun hasBlueMarker(

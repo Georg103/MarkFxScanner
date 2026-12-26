@@ -67,19 +67,26 @@ object AssetProfileReader {
         val enlarged = Bitmap.createScaledBitmap(crop, cropWidth * 3, cropHeight * 3, true)
         crop.recycle()
 
-        recognizer.process(InputImage.fromBitmap(enlarged, 0))
-            .addOnSuccessListener { result ->
-                val pair = result.textBlocks.flatMap { it.lines }
-                    .mapNotNull { parsePair(it.text) }
-                    .distinct()
-                    .singleOrNull()
-                enlarged.recycle()
+        val task = try {
+            recognizer.process(InputImage.fromBitmap(enlarged, 0))
+        } catch (_: Exception) {
+            enlarged.recycle()
+            onResult(null)
+            return
+        }
+        task.addOnCompleteListener { completed ->
+            try {
+                val pair = if (completed.isSuccessful) {
+                    completed.result.textBlocks.flatMap { it.lines }
+                        .mapNotNull { parsePair(it.text) }
+                        .distinct()
+                        .singleOrNull()
+                } else null
                 onResult(pair)
+            } finally {
+                if (!enlarged.isRecycled) enlarged.recycle()
             }
-            .addOnFailureListener {
-                enlarged.recycle()
-                onResult(null)
-            }
+        }
     }
 
     private fun parsePair(raw: String): String? {

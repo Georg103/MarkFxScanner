@@ -60,55 +60,62 @@ object CandleTimerReader {
         val enlarged = Bitmap.createScaledBitmap(crop, cropWidth * scale, cropHeight * scale, true)
         crop.recycle()
 
-        recognizer.process(InputImage.fromBitmap(enlarged, 0))
-            .addOnSuccessListener { result ->
-                val lines = result.textBlocks.flatMap { it.lines }
-                val markerLines = lines.mapNotNull { line ->
-                    val normalized = line.text.replace(" ", "").uppercase()
-                    val match = Regex("\\b(S10|S5|M1|M5)\\b").find(normalized) ?: return@mapNotNull null
-                    val period = when (match.groupValues[1]) {
-                        "S5" -> 5
-                        "S10" -> 10
-                        "M1" -> 60
-                        "M5" -> 300
-                        else -> return@mapNotNull null
-                    }
-                    Triple(line, match.groupValues[1], period)
-                }
-                val timeRegex = Regex("\\b(\\d{1,2}):(\\d{2})\\b")
-                var best: Reading? = null
-                for ((marker, timeframe, periodSeconds) in markerLines) {
-                    val markerBox = marker.boundingBox ?: continue
-                    val nearby = lines.mapNotNull { line ->
-                        val box = line.boundingBox ?: return@mapNotNull null
-                        val match = timeRegex.find(line.text) ?: return@mapNotNull null
-                        val verticalDistance = abs(box.centerY() - markerBox.centerY())
-                        val horizontalDistance = when {
-                            box.right < markerBox.left -> markerBox.left - box.right
-                            markerBox.right < box.left -> box.left - markerBox.right
-                            else -> 0
+        val task = try {
+            recognizer.process(InputImage.fromBitmap(enlarged, 0))
+        } catch (_: Exception) {
+            enlarged.recycle()
+            onResult(null)
+            return
+        }
+        task.addOnCompleteListener { completed ->
+            try {
+                val best = if (completed.isSuccessful) {
+                    val lines = completed.result.textBlocks.flatMap { it.lines }
+                    val markerLines = lines.mapNotNull { line ->
+                        val normalized = line.text.replace(" ", "").uppercase()
+                        val match = Regex("\\b(S10|S5|M1|M5)\\b").find(normalized)
+                            ?: return@mapNotNull null
+                        val period = when (match.groupValues[1]) {
+                            "S5" -> 5
+                            "S10" -> 10
+                            "M1" -> 60
+                            "M5" -> 300
+                            else -> return@mapNotNull null
                         }
-                        // The timer must be close to the S10 marker in both axes.
-                        // A timer elsewhere on the chart must not arm a candle rollover.
-                        if (verticalDistance > 210 || horizontalDistance > 240) return@mapNotNull null
-                        val minutes = match.groupValues[1].toIntOrNull() ?: return@mapNotNull null
-                        val seconds = match.groupValues[2].toIntOrNull() ?: return@mapNotNull null
-                        if (seconds !in 0..59) return@mapNotNull null
-                        val totalSeconds = minutes * 60 + seconds
-                        if (totalSeconds !in 0..periodSeconds) return@mapNotNull null
-                        Triple(verticalDistance, totalSeconds, match.value)
-                    }.minByOrNull { it.first }
-                    if (nearby != null) {
-                        best = Reading(nearby.second, nearby.third, timeframe, periodSeconds)
-                        break
+                        Triple(line, match.groupValues[1], period)
                     }
-                }
-                enlarged.recycle()
+                    val timeRegex = Regex("\\b(\\d{1,2}):(\\d{2})\\b")
+                    var reading: Reading? = null
+                    for ((marker, timeframe, periodSeconds) in markerLines) {
+                        val markerBox = marker.boundingBox ?: continue
+                        val nearby = lines.mapNotNull { line ->
+                            val box = line.boundingBox ?: return@mapNotNull null
+                            val match = timeRegex.find(line.text) ?: return@mapNotNull null
+                            val verticalDistance = abs(box.centerY() - markerBox.centerY())
+                            val horizontalDistance = when {
+                                box.right < markerBox.left -> markerBox.left - box.right
+                                markerBox.right < box.left -> box.left - markerBox.right
+                                else -> 0
+                            }
+                            if (verticalDistance > 210 || horizontalDistance > 240) return@mapNotNull null
+                            val minutes = match.groupValues[1].toIntOrNull() ?: return@mapNotNull null
+                            val seconds = match.groupValues[2].toIntOrNull() ?: return@mapNotNull null
+                            if (seconds !in 0..59) return@mapNotNull null
+                            val totalSeconds = minutes * 60 + seconds
+                            if (totalSeconds !in 0..periodSeconds) return@mapNotNull null
+                            Triple(verticalDistance, totalSeconds, match.value)
+                        }.minByOrNull { it.first }
+                        if (nearby != null) {
+                            reading = Reading(nearby.second, nearby.third, timeframe, periodSeconds)
+                            break
+                        }
+                    }
+                    reading
+                } else null
                 onResult(best)
+            } finally {
+                if (!enlarged.isRecycled) enlarged.recycle()
             }
-            .addOnFailureListener {
-                enlarged.recycle()
-                onResult(null)
-            }
+        }
     }
 }
