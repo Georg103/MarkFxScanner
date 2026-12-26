@@ -86,9 +86,31 @@ object OHLCRecognizer {
                 val direction = directionAt(x, y)
                 if (direction == 0) { x++; continue }
                 val start = x
-                while (x < right && directionAt(x, y) == direction) x++
-                val widthRun = x - start
-                if (widthRun in 3..22) runs.add(RowRun(y, direction, start, x - 1))
+                var lastColoredX = x
+                var neutralGap = 0
+                x++
+                while (x < right) {
+                    val nextDirection = directionAt(x, y)
+                    when {
+                        nextDirection == direction -> {
+                            lastColoredX = x
+                            neutralGap = 0
+                            x++
+                        }
+                        nextDirection == 0 && neutralGap == 0 &&
+                            x + 1 < right && directionAt(x + 1, y) == direction -> {
+                            // One neutral anti-aliased/compression pixel may split a
+                            // body row. Bridge only a single pixel and never cross
+                            // an opposite-colour pixel or a wider gap.
+                            neutralGap = 1
+                            x++
+                        }
+                        else -> break
+                    }
+                }
+                val widthRun = lastColoredX - start + 1
+                if (widthRun in 3..22) runs.add(RowRun(y, direction, start, lastColoredX))
+                x = maxOf(x, lastColoredX + 1)
             }
         }
 

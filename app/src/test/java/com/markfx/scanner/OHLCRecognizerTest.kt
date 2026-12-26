@@ -150,6 +150,23 @@ class OHLCRecognizerTest {
     }
 
     @Test
+    fun bridgesSingleNeutralPixelGapsInsideAntiAliasedBodyRows() {
+        val bytes = frame()
+        for (y in 80..100) {
+            for (x in 78..82) {
+                if (x != 80) paint(bytes, x, y, 1)
+            }
+        }
+
+        val result = OHLCRecognizer.recognize(
+            bytes, width, height, rowStride, pixelStride, null, levels
+        )
+
+        assertEquals(1, result.candles.size)
+        assertEquals("бычья", result.candles.single().direction)
+    }
+
+    @Test
     fun recognizesSeveralSeparatedCandlesIndependently() {
         val bytes = frame()
         drawCandle(bytes, 55, 1)
