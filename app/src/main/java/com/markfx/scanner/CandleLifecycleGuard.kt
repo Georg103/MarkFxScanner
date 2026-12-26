@@ -83,10 +83,16 @@ class CandleLifecycleGuard(
             return Decision(false, "нарушены числовые инварианты OHLC")
         }
 
-        // Consume the boundary only after every validation succeeds.
-        // Failed OCR/scale/OHLC attempts may be retried on the same boundary.
-        lastBoundaryId = boundaryId
+        // Validation is non-consuming: downstream OHLC quality checks may
+        // still reject this candle. The caller commits after history accepts it.
         return Decision(true, "проверки lifecycle пройдены")
+    }
+
+    @Synchronized
+    fun markAccepted(boundaryId: Long): Boolean {
+        if (boundaryId <= lastBoundaryId) return false
+        lastBoundaryId = boundaryId
+        return true
     }
 
     @Synchronized

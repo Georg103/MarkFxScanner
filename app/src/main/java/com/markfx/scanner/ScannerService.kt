@@ -794,6 +794,8 @@ class ScannerService : Service() {
                                 priceScaleValidated = closeAtTimerRead.priceScaleValidated &&
                                     timerReadFrame - closeAtTimerRead.frame in 0..18
                             )
+                        // Commit only after authoritative history accepts the candle.
+                        if (acceptedClose) candleLifecycleGuard.markAccepted(candleBoundaryCount.toLong())
                         persistClosedCandleHistory()
                         if (acceptedClose) {
                             closeAtTimerRead.candle?.close?.let { close ->

@@ -28,6 +28,7 @@ class CandleLifecycleGuardTest {
     @Test fun rejectsDuplicateBoundary() {
         val guard = CandleLifecycleGuard()
         assertTrue(guard.validate(1, "S10", 10, candidate(), 105).accepted)
+        assertTrue(guard.markAccepted(1))
         val duplicate = guard.validate(1, "S10", 10, candidate(), 105)
         assertFalse(duplicate.accepted)
         assertEquals("повторный/старый boundaryId", duplicate.reason)
@@ -62,7 +63,17 @@ class CandleLifecycleGuardTest {
         assertFalse(guard.validate(7, "S10", 10, candidate(candle = null), 105).accepted)
         assertFalse(guard.validate(7, "S10", 10, candidate(stableFrames = 2), 105).accepted)
         assertTrue(guard.validate(7, "S10", 10, candidate(), 105).accepted)
+        assertTrue(guard.markAccepted(7))
         assertFalse(guard.validate(7, "S10", 10, candidate(), 105).accepted)
+    }
+
+    @Test fun allowsRetryWhenDownstreamQualityCheckRejectsCandidate() {
+        val guard = CandleLifecycleGuard()
+        assertTrue(guard.validate(11, "S10", 10, candidate(), 105).accepted)
+        // No markAccepted call: authoritative history rejected the candle.
+        assertTrue(guard.validate(11, "S10", 10, candidate(), 106).accepted)
+        assertTrue(guard.markAccepted(11))
+        assertFalse(guard.validate(11, "S10", 10, candidate(), 106).accepted)
     }
 
     @Test fun retriesSameBoundaryAfterInvalidOhlcIsCorrected() {
@@ -89,6 +100,7 @@ class CandleLifecycleGuardTest {
     @Test fun resetAllowsNewProfileBoundarySequence() {
         val guard = CandleLifecycleGuard()
         assertTrue(guard.validate(1, "S10", 10, candidate(), 105).accepted)
+        assertTrue(guard.markAccepted(1))
         guard.reset()
         assertTrue(guard.validate(1, "S10", 10, candidate(), 105).accepted)
     }
