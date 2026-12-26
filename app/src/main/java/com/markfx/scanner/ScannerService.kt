@@ -140,7 +140,26 @@ class ScannerService : Service() {
     @Volatile private var cachedClosedSignalReport: SignalExplanation.Report? = null
     @Volatile private var cachedClosedSignalState: SignalPresentation.State? = null
 
-    /** Пересчёт сигнала только после подтверждённого закрытия или загрузки профиля. */
+    /** Старую сохранённую историю нельзя считать свежим входом после запуска/смены графика. */
+    private fun invalidateSignalUntilFreshClose(reason: String) {
+        val report = SignalExplanation.Report(
+            "НЕТ СИГНАЛА — ожидаем новое подтверждённое закрытие",
+            listOf(reason),
+            listOf("Сигнал по сохранённой истории не продлевается после перезапуска или смены профиля"),
+            false
+        )
+        cachedClosedSignalReport = report
+        cachedClosedSignalState = SignalPresentation.create(
+            report,
+            hasValidatedCloseHistory = closedCandleHistory.closes().size >= 35,
+            boundaryId = candleBoundaryCount.toLong(),
+            sourceFrame = frameCount,
+            currentFrame = frameCount
+        )
+        updateSignalExplanation(report)
+    }
+
+    /** Пересчёт сигнала только после подтверждённого закрытия. */
     private fun refreshClosedSignalSnapshot() {
         val entries = closedCandleHistory.analysisSnapshot()
         val closes = entries.map { it.candle.close }
@@ -188,6 +207,7 @@ class ScannerService : Service() {
         loadSignalOutcomeAudit()
         loadClosedCandleHistory()
         loadMarketTrainingDataset()
+        invalidateSignalUntilFreshClose("Сканер запущен: ожидаем первое новое закрытие этой сессии")
         showOverlay()
         startExternalQuoteMonitor()
         startCapture()
@@ -1148,9 +1168,7 @@ class ScannerService : Service() {
         loadSignalOutcomeAudit()
         loadMarketTrainingDataset()
         updateChartProfileButton()
-        cachedClosedSignalReport = null
-        cachedClosedSignalState = null
-        refreshClosedSignalSnapshot()
+        invalidateSignalUntilFreshClose("Профиль изменён: сначала дождись нового подтверждённого закрытия")
         updateStatus("Профиль переключён: $activeChartProfile\nИстория этого графика: ${closedCandleHistory.size()}/35\nОжидаем новые подтверждённые закрытия")
     }
 
