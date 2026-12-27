@@ -924,9 +924,11 @@ CandleTimerReader.read(bytes, image.width, image.height, plane.rowStride, plane.
                     maybeApplyDetectedProfile()
                 }
                 }
+            }
             } catch (_: RuntimeException) {
                 candleTimerRunning = false
                 candleTimerText = "ошибка запуска OCR таймера"
+            }
         }
 
         // OCR выполняется периодически, а не на каждом кадре, чтобы не перегружать устройство.
@@ -951,9 +953,11 @@ AssetProfileReader.read(bytes, image.width, image.height, plane.rowStride, plane
                         }
                     }
                 }
+            }
             } catch (_: RuntimeException) {
                 assetOcrRunning = false
                 updateCapture("Не удалось запустить OCR актива")
+            }
         }
         if ((frameCount % 45 == 0 || priceScaleReadFrame < 0 || frameCount - priceScaleReadFrame > 45) && !priceOcrRunning) {
             priceOcrRunning = true
@@ -976,9 +980,11 @@ PriceScaleReader.read(bytes, image.width, image.height, plane.rowStride, plane.p
                         // не затираем остальные подробности результатом OCR.
                     }
                 }
+            }
             } catch (_: RuntimeException) {
                 priceOcrRunning = false
                 priceScaleText = "ошибка запуска OCR ценовой шкалы"
+            }
         }
     }
 
