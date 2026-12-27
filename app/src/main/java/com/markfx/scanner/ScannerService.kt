@@ -71,6 +71,7 @@ class ScannerService : Service() {
     private var captureText: TextView? = null
     private var detailsExpanded = false
     private var projection: MediaProjection? = null
+    private var projectionCallback: MediaProjection.Callback? = null
     private var imageReader: ImageReader? = null
     private var virtualDisplay: VirtualDisplay? = null
     private var captureThread: HandlerThread? = null
@@ -514,6 +515,7 @@ class ScannerService : Service() {
             val callback = object : MediaProjection.Callback() {
                 override fun onStop() { stopSelf() }
             }
+            projectionCallback = callback
             projection?.registerCallback(callback, captureHandler)
             virtualDisplay = projection?.createVirtualDisplay(
                 "MarkFxScreenCapture", width, height, metrics.densityDpi,
@@ -1646,7 +1648,13 @@ PriceScaleReader.read(bytes, image.width, image.height, plane.rowStride, plane.p
         captureHandler = null
         panel?.let { view -> runCatching { windowManager?.removeView(view) } }
         panel = null
-        projection?.stop()
+        val activeProjection = projection
+        val callback = projectionCallback
+        if (activeProjection != null && callback != null) {
+            runCatching { activeProjection.unregisterCallback(callback) }
+        }
+        projectionCallback = null
+        activeProjection?.stop()
         projection = null
         super.onDestroy()
     }
