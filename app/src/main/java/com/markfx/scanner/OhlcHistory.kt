@@ -87,7 +87,12 @@ class OhlcHistory(
     private fun sameCandle(a: OHLCRecognizer.Candle, b: OHLCRecognizer.Candle): Boolean {
         if (a.direction != b.direction) return false
         val scale = maxOf(abs(a.open), abs(a.high), abs(a.low), abs(a.close), 1.0)
-        val tolerance = scale * 0.000002
+        // Screen-to-price interpolation can move by roughly one pixel between frames.
+        // A 2-ppm threshold was narrower than that on common FX chart scales and
+        // repeatedly reset the 3-frame stability counter for the same visible candle.
+        // Keep matching local to the same X neighbourhood, but tolerate about 1 pip
+        // on EUR/USD-like quotes; larger changes still restart stability.
+        val tolerance = scale * 0.00001
         return abs(a.open - b.open) <= tolerance &&
             abs(a.high - b.high) <= tolerance &&
             abs(a.low - b.low) <= tolerance &&
