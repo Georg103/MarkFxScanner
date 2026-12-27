@@ -767,8 +767,13 @@ class ScannerService : Service() {
 CandleTimerReader.read(bytes, image.width, image.height, plane.rowStride, plane.pixelStride) { reading ->
                 // ML Kit may invoke its callback on a worker thread. Apply all timer
                 // state changes on the capture thread so they cannot race analyzeFrame().
-                captureHandler?.post {
-                if (timerProfileGeneration != profileGeneration) return@post
+                postCaptureCallback(
+                    timerProfileGeneration,
+                    onRejected = {
+                        candleTimerRunning = false
+                        candleTimerText = "не удалось передать результат OCR таймера в поток захвата"
+                    }
+                ) {
                 try {
                 candleTimerRunning = false
                 if (reading == null) {
@@ -955,8 +960,13 @@ CandleTimerReader.read(bytes, image.width, image.height, plane.rowStride, plane.
             val assetProfileGeneration = profileGeneration
             try {
 AssetProfileReader.read(bytes, image.width, image.height, plane.rowStride, plane.pixelStride) { asset ->
-                captureHandler?.post {
-                    if (assetProfileGeneration != profileGeneration) return@post
+                postCaptureCallback(
+                    assetProfileGeneration,
+                    onRejected = {
+                        assetOcrRunning = false
+                        updateCapture("Не удалось передать результат OCR актива в поток захвата")
+                    }
+                ) {
                     try {
                     assetOcrRunning = false
                     if (asset == null) {
@@ -992,8 +1002,13 @@ PriceScaleReader.read(bytes, image.width, image.height, plane.rowStride, plane.p
                 // OCR callback выполняется вне capture-потока. Публикуем результат
                 // через тот же Handler, что и analyzeFrame(), чтобы состояние шкалы
                 // и флаг выполнения не читались/записывались одновременно из разных потоков.
-                captureHandler?.post {
-                    if (priceProfileGeneration != profileGeneration) return@post
+                postCaptureCallback(
+                    priceProfileGeneration,
+                    onRejected = {
+                        priceOcrRunning = false
+                        priceScaleText = "не удалось передать результат OCR шкалы в поток захвата"
+                    }
+                ) {
                     try {
                     priceOcrRunning = false
                     priceScaleLevels = levels
@@ -1019,6 +1034,19 @@ PriceScaleReader.read(bytes, image.width, image.height, plane.rowStride, plane.p
         }
     }
 
+
+    /** Post OCR results safely; a stopped Handler must not leave a task marked as running. */
+    private fun postCaptureCallback(
+        requestGeneration: Long,
+        onRejected: () -> Unit,
+        action: () -> Unit
+    ) {
+        val handler = captureHandler
+        val accepted = handler?.post {
+            if (requestGeneration == profileGeneration) action()
+        } ?: false
+        if (!accepted && requestGeneration == profileGeneration) onRejected()
+    }
 
     private fun profileStorageKey(profile: String): String {
         val normalized = profile.trim().lowercase(Locale.ROOT)
