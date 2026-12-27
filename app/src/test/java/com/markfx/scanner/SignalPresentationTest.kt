@@ -60,6 +60,33 @@ class SignalPresentationTest {
     }
 
     @Test
+    fun expiryUsesMonotonicTimeInsteadOfVariableCaptureFrameRate() {
+        val fresh = SignalPresentation.create(
+            report(true, "BUY: test"), true, 4L, 100, 500,
+            sourceElapsedRealtimeMs = 10_000L,
+            currentElapsedRealtimeMs = 12_000L
+        )
+        val expired = SignalPresentation.create(
+            report(true, "BUY: test"), true, 4L, 100, 101,
+            sourceElapsedRealtimeMs = 10_000L,
+            currentElapsedRealtimeMs = 12_001L
+        )
+        assertEquals(SignalPresentation.Direction.BUY, fresh.direction)
+        assertEquals(SignalPresentation.Direction.NONE, expired.direction)
+        assertEquals(10_000L, expired.sourceElapsedRealtimeMs)
+    }
+
+    @Test
+    fun monotonicClockMovingBackwardsMakesSignalStale() {
+        val state = SignalPresentation.create(
+            report(true, "SELL: test"), true, 4L, 100, 100,
+            sourceElapsedRealtimeMs = 10_000L,
+            currentElapsedRealtimeMs = 9_999L
+        )
+        assertEquals(SignalPresentation.Direction.NONE, state.direction)
+    }
+
+    @Test
     fun rejectedCloseReportCannotKeepAnOldBuyActionable() {
         val rejected = report(false, "НЕТ СИГНАЛА — последнее закрытие не подтверждено")
         val state = SignalPresentation.create(
