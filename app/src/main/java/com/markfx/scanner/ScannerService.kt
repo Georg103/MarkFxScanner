@@ -769,6 +769,7 @@ CandleTimerReader.read(bytes, image.width, image.height, plane.rowStride, plane.
                 // state changes on the capture thread so they cannot race analyzeFrame().
                 captureHandler?.post {
                 if (timerProfileGeneration != profileGeneration) return@post
+                try {
                 candleTimerRunning = false
                 if (reading == null) {
                     candleBoundaryTracker.observe(null)
@@ -934,6 +935,11 @@ CandleTimerReader.read(bytes, image.width, image.height, plane.rowStride, plane.
                     candleTimerText = "${reading.timeframe} • ${reading.label} • стабильных чтений: ${observation.stableReads}"
                     maybeApplyDetectedProfile()
                 }
+                } catch (error: RuntimeException) {
+                    candleTimerText = "ошибка обработки результата OCR таймера"
+                    updateCapture("Ошибка обработки OCR таймера: ${error.javaClass.simpleName}")
+                } finally {
+                    candleTimerRunning = false
                 }
             }
             } catch (_: RuntimeException) {
@@ -950,6 +956,7 @@ CandleTimerReader.read(bytes, image.width, image.height, plane.rowStride, plane.
 AssetProfileReader.read(bytes, image.width, image.height, plane.rowStride, plane.pixelStride) { asset ->
                 captureHandler?.post {
                     if (assetProfileGeneration != profileGeneration) return@post
+                    try {
                     assetOcrRunning = false
                     if (asset == null) {
                         // Один неудачный OCR-кадр не означает смену актива.
@@ -962,6 +969,11 @@ AssetProfileReader.read(bytes, image.width, image.height, plane.rowStride, plane
                             detectedAsset = asset
                             maybeApplyDetectedProfile()
                         }
+                    }
+                    } catch (error: RuntimeException) {
+                        updateCapture("Ошибка обработки OCR актива: ${error.javaClass.simpleName}")
+                    } finally {
+                        assetOcrRunning = false
                     }
                 }
             }
@@ -981,6 +993,7 @@ PriceScaleReader.read(bytes, image.width, image.height, plane.rowStride, plane.p
                 // и флаг выполнения не читались/записывались одновременно из разных потоков.
                 captureHandler?.post {
                     if (priceProfileGeneration != profileGeneration) return@post
+                    try {
                     priceOcrRunning = false
                     priceScaleLevels = levels
                     priceScaleReadFrame = priceReadFrame
@@ -989,6 +1002,12 @@ PriceScaleReader.read(bytes, image.width, image.height, plane.rowStride, plane.p
                         priceScaleText = recognized
                         // Полный текст анализа обновится на следующем кадре;
                         // не затираем остальные подробности результатом OCR.
+                    }
+                    } catch (error: RuntimeException) {
+                        priceScaleText = "ошибка обработки результата OCR ценовой шкалы"
+                        updateCapture("Ошибка OCR ценовой шкалы: ${error.javaClass.simpleName}")
+                    } finally {
+                        priceOcrRunning = false
                     }
                 }
             }
@@ -1636,10 +1655,25 @@ PriceScaleReader.read(bytes, image.width, image.height, plane.rowStride, plane.p
 
     override fun onDestroy() {
         mainHandler.removeCallbacks(captureWatchdog)
+
+        // Stop new callbacks before tearing down the HandlerThread. Unregistering
+        // after quitSafely() leaves a window where MediaProjection can dispatch
+        // onStop/onImageAvailable into a looper that is already shutting down.
+        imageReader?.setOnImageAvailableListener(null, null)
         virtualDisplay?.release()
         virtualDisplay = null
         imageReader?.close()
         imageReader = null
+
+        val activeProjection = projection
+        val callback = projectionCallback
+        if (activeProjection != null && callback != null) {
+            runCatching { activeProjection.unregisterCallback(callback) }
+        }
+        projectionCallback = null
+        activeProjection?.let { runCatching { it.stop() } }
+        projection = null
+
         externalQuoteExecutor?.shutdownNow()
         externalQuoteExecutor = null
         externalQuote = null
@@ -1648,14 +1682,6 @@ PriceScaleReader.read(bytes, image.width, image.height, plane.rowStride, plane.p
         captureHandler = null
         panel?.let { view -> runCatching { windowManager?.removeView(view) } }
         panel = null
-        val activeProjection = projection
-        val callback = projectionCallback
-        if (activeProjection != null && callback != null) {
-            runCatching { activeProjection.unregisterCallback(callback) }
-        }
-        projectionCallback = null
-        activeProjection?.stop()
-        projection = null
         super.onDestroy()
     }
 
