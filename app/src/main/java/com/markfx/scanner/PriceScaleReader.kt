@@ -72,9 +72,8 @@ object PriceScaleReader {
             return
         }
         task.addOnCompleteListener { completed ->
-            try {
-                val parsed = try {
-                    if (completed.isSuccessful) {
+            val levels = try {
+                if (completed.isSuccessful) {
                     completed.result.textBlocks.flatMap { it.lines }.mapNotNull { line ->
                         val match = Regex("\\d+[.,]\\d{3,}").find(line.text)
                             ?: return@mapNotNull null
@@ -86,20 +85,16 @@ object PriceScaleReader {
                         PriceLevel(price, y, match.value, left + box.centerX() / scale.toFloat())
                     }.distinctBy { it.label to it.y.toInt() }.sortedBy { it.y }.take(12)
                 } else emptyList()
-
-                val description = if (levels.isEmpty()) {
-                    if (completed.isSuccessful) "подписи цены не распознаны"
-                    else "ошибка чтения ценовой шкалы"
-                } else {
-                    levels.joinToString(" | ") { "${it.label} (X=${it.x.toInt()}, Y=${it.y.toInt()})" }
-                }
-                    } else emptyList()
-                } catch (_: Exception) {
-                    emptyList()
-                }
-                val levels = parsed
-                val description = if (levels.isEmpty()) "ошибка или пустой результат OCR ценовой шкалы" else
-                    levels.joinToString(" | ") { "${it.label} (X=${it.x.toInt()}, Y=${it.y.toInt()})" }
+            } catch (_: Exception) {
+                emptyList()
+            }
+            val description = if (levels.isEmpty()) {
+                if (completed.isSuccessful) "подписи цены не распознаны"
+                else "ошибка чтения ценовой шкалы"
+            } else {
+                levels.joinToString(" | ") { "\${it.label} (X=\${it.x.toInt()}, Y=\${it.y.toInt()})" }
+            }
+            try {
                 onResult(levels, description)
             } finally {
                 if (!enlarged.isRecycled) enlarged.recycle()
