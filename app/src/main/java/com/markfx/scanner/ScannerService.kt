@@ -155,7 +155,9 @@ class ScannerService : Service() {
             hasValidatedCloseHistory = closedCandleHistory.closes().size >= 35,
             boundaryId = candleBoundaryCount.toLong(),
             sourceFrame = frameCount,
-            currentFrame = frameCount
+            currentFrame = frameCount,
+            sourceElapsedRealtimeMs = SystemClock.elapsedRealtime(),
+            currentElapsedRealtimeMs = SystemClock.elapsedRealtime()
         )
         updateSignalExplanation(report)
     }
@@ -176,7 +178,9 @@ class ScannerService : Service() {
             hasValidatedCloseHistory = closes.size >= 35,
             boundaryId = candleBoundaryCount.toLong(),
             sourceFrame = frameCount,
-            currentFrame = frameCount
+            currentFrame = frameCount,
+            sourceElapsedRealtimeMs = SystemClock.elapsedRealtime(),
+            currentElapsedRealtimeMs = SystemClock.elapsedRealtime()
         )
         cachedClosedSignalReport = report
         cachedClosedSignalState = state
@@ -643,18 +647,22 @@ class ScannerService : Service() {
                 validatedCloses.size >= 35,
                 candleBoundaryCount.toLong(),
                 frameCount,
-                frameCount
+                frameCount,
+                sourceElapsedRealtimeMs = SystemClock.elapsedRealtime(),
+                currentElapsedRealtimeMs = SystemClock.elapsedRealtime()
             )
-        // Re-evaluate freshness on every analyzed frame. A state cached at candle
-        // close must not remain actionable throughout the next 10-second candle.
-        // 48 captured frames are approximately two seconds at a 24 fps source.
+        // Re-evaluate freshness on every analyzed frame using monotonic time.
+        // This keeps the short entry window consistent across different capture FPS.
         val signalState = SignalPresentation.create(
             signalReport,
             validatedCloses.size >= 35,
             cachedState.boundaryId,
             cachedState.sourceFrame,
             frameCount,
-            maxAgeFrames = 48
+            maxAgeFrames = 48,
+            sourceElapsedRealtimeMs = cachedState.sourceElapsedRealtimeMs,
+            currentElapsedRealtimeMs = SystemClock.elapsedRealtime(),
+            maxAgeMillis = 2_000L
         )
         val indicatorSummary = if (indicators.rsi14 == null || indicators.ema9 == null ||
             indicators.ema21 == null || indicators.macd == null ||
@@ -872,7 +880,9 @@ CandleTimerReader.read(bytes, image.width, image.height, plane.rowStride, plane.
                                 hasValidatedCloseHistory = closedCandleHistory.closes().size >= 35,
                                 boundaryId = candleBoundaryCount.toLong(),
                                 sourceFrame = timerReadFrame,
-                                currentFrame = timerReadFrame
+                                currentFrame = timerReadFrame,
+                                sourceElapsedRealtimeMs = SystemClock.elapsedRealtime(),
+                                currentElapsedRealtimeMs = SystemClock.elapsedRealtime()
                             )
                             updateSignalExplanation(rejectedReport)
                         }
@@ -887,7 +897,9 @@ CandleTimerReader.read(bytes, image.width, image.height, plane.rowStride, plane.
                                 boundaryCloses.size >= 35,
                                 candleBoundaryCount.toLong(),
                                 timerReadFrame,
-                                timerReadFrame
+                                timerReadFrame,
+                                sourceElapsedRealtimeMs = SystemClock.elapsedRealtime(),
+                                currentElapsedRealtimeMs = SystemClock.elapsedRealtime()
                             )
                         val journalDirection = when (boundaryState.direction) {
                             SignalPresentation.Direction.BUY -> SignalJournal.Direction.BUY
