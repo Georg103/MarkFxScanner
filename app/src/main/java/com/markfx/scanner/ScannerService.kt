@@ -941,6 +941,7 @@ CandleTimerReader.read(bytes, image.width, image.height, plane.rowStride, plane.
                 } finally {
                     candleTimerRunning = false
                 }
+                }
             }
             } catch (_: RuntimeException) {
                 candleTimerRunning = false
@@ -976,6 +977,7 @@ AssetProfileReader.read(bytes, image.width, image.height, plane.rowStride, plane
                         assetOcrRunning = false
                     }
                 }
+                }
             }
             } catch (_: RuntimeException) {
                 assetOcrRunning = false
@@ -1009,6 +1011,7 @@ PriceScaleReader.read(bytes, image.width, image.height, plane.rowStride, plane.p
                     } finally {
                         priceOcrRunning = false
                     }
+                }
                 }
             }
             } catch (_: RuntimeException) {
