@@ -25,7 +25,7 @@ object SignalQualityAssessment {
         }
         // Count independent evidence domains, not the number of descriptive strings.
         // Several correlated clues inside one domain must not inflate the score.
-        val domains = listOf("Тренд", "Импульс", "Свечи", "Структура", "Волатильность")
+        val domains = listOf("Тренд", "Импульс", "Свечи", "Структура", "Волатильность", "Цвет")
         val domainVotes = domains.associateWith { domain ->
             // Possible formations and unconfirmed breakouts are uncertainty warnings,
             // not evidence that the proposed direction is wrong.
@@ -91,6 +91,7 @@ object SignalQualityAssessment {
             "Свечи" -> !listOf("rsi", "macd", "ema").any { value.contains(it) } && listOf("ohlc", "свеч", "пин-бар", "поглощ", "разворот").any { value.contains(it) }
             "Структура" -> listOf("структура рынка", "структура hh", "структура lh", "локальной поддерж", "локальному сопротив", "рядом с локальной", "смешанную структуру", "графическая модель", "рыночная геометрия", "сценарий:").any { value.contains(it) }
             "Волатильность" -> listOf("волатильност", "сжата", "расширяется").any { value.contains(it) }
+            "Цвет" -> value.contains("цветовое наблюдение")
             else -> false
         }
     }
