@@ -107,7 +107,9 @@ object CandleVision {
                 bottomSpread <= maxOf(10, medianHeight / 3) &&
                 heightSpread <= maxOf(12, medianHeight / 3)
 
-            // Группируем соседние вертикальные срезы одного цветного тела-кандидата.
+            // Объединяем только соприкасающиеся вертикальные срезы одного тела.
+            // Даже небольшой пустой промежуток может отделять соседние свечи; прежний
+            // допуск до 3 px склеивал одинаково окрашенные соседние тела в одну свечу.
             // Это ещё не полноценная свеча: тени и OHLC требуют отдельной проверки.
             // Отсекаем тонкие/разреженные цветные фрагменты: свечное тело
             // должно занимать несколько соседних колонок и иметь плотную заливку.
@@ -129,7 +131,7 @@ object CandleVision {
             val gap = if (previous == null) 0 else column.x - previous.x
             val sameObject = previous != null &&
                 column.direction == previous.direction &&
-                gap in 1..3 &&
+                gap == 1 &&
                 kotlin.math.abs(column.top - previous.top) <= 35 &&
                 kotlin.math.abs(column.bottom - previous.bottom) <= 35
             if (!sameObject) finishGroup()
