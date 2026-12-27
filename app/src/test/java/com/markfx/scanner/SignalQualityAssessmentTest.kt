@@ -216,6 +216,32 @@ class SignalQualityAssessmentTest {
         assertTrue(result.details.any { it.contains("Структура против") })
     }
 
+    @Test fun alignedVisualColorAddsSupportInsideExistingCandleDomain() {
+        val base = SignalExplanation.Report("BUY: test", listOf("EMA за", "MACD за"), emptyList(), true)
+        val withColor = base.copy(
+            supportingFactors = base.supportingFactors + "Цветовое наблюдение: сильное согласованность последних 5 визуальных объектов за рост"
+        )
+        val prediction = MarketAiModel.Prediction(false, null, null, null, "not ready", null, 0)
+        val baseScore = SignalQualityAssessment.evaluate(base, prediction).score
+        val colorScore = SignalQualityAssessment.evaluate(withColor, prediction).score
+        assertEquals(70, baseScore)
+        assertEquals(80, colorScore)
+        assertTrue(SignalQualityAssessment.evaluate(withColor, prediction).details.any { it.contains("Свечи за") })
+    }
+
+    @Test fun opposingVisualColorReducesAgreementInsideExistingCandleDomain() {
+        val base = SignalExplanation.Report("BUY: test", listOf("EMA за", "MACD за"), emptyList(), true)
+        val withColor = base.copy(
+            opposingFactors = listOf("Цветовое наблюдение противоречит сигналу: сильный уклон вниз")
+        )
+        val prediction = MarketAiModel.Prediction(false, null, null, null, "not ready", null, 0)
+        val baseScore = SignalQualityAssessment.evaluate(base, prediction).score
+        val colorScore = SignalQualityAssessment.evaluate(withColor, prediction).score
+        assertEquals(70, baseScore)
+        assertEquals(60, colorScore)
+        assertTrue(SignalQualityAssessment.evaluate(withColor, prediction).details.any { it.contains("Свечи против") })
+    }
+
     @Test fun noDirectionHasNoQualityScore() {
         val report = SignalExplanation.Report("НЕТ СИГНАЛА", emptyList(), emptyList(), false)
         val prediction = MarketAiModel.Prediction(true, 0.6, 0.4, 0.6, "validated", 0.6, 25)
