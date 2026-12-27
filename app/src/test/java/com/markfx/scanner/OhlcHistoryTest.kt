@@ -81,4 +81,30 @@ class OhlcHistoryTest {
     fun rejectsInvalidConfiguration() {
         OhlcHistory(requiredStableFrames = 0)
     }
+
+    @Test
+    fun minorPriceScaleJitterDoesNotResetSameVisibleCandleStability() {
+        val history = OhlcHistory(requiredStableFrames = 3)
+        history.update(listOf(candle()))
+        history.update(listOf(candle(
+            open = 1.100005, high = 1.120005, low = 1.090005, close = 1.110005
+        )))
+
+        val stable = history.update(listOf(candle(
+            open = 1.100004, high = 1.120004, low = 1.090004, close = 1.110004
+        )))
+
+        assertEquals(1, stable.size)
+        assertEquals(3, stable.single().stableFrames)
+    }
+
+    @Test
+    fun materialPriceChangeStillRestartsStability() {
+        val history = OhlcHistory(requiredStableFrames = 2)
+        history.update(listOf(candle()))
+        assertTrue(history.update(listOf(candle(
+            open = 1.10002, high = 1.12002, low = 1.09002, close = 1.11002
+        ))).isEmpty())
+    }
+
 }
