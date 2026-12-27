@@ -150,13 +150,15 @@ class OHLCRecognizerTest {
     }
 
     @Test
-    fun bridgesSingleNeutralPixelGapsInsideAntiAliasedBodyRows() {
+    fun bridgesAnIsolatedNeutralPixelInsideAnOtherwiseContinuousBodyRow() {
         val bytes = frame()
-        for (y in 80..100) {
-            for (x in 78..82) {
-                if (x != 80) paint(bytes, x, y, 1)
-            }
-        }
+        for (y in 80..100) for (x in 78..82) paint(bytes, x, y, 1)
+        // One compression/anti-aliasing pixel is missing, but the body is
+        // continuous vertically at this X on the rows immediately above/below.
+        val gap = 90 * rowStride + 80 * pixelStride
+        bytes[gap] = 0
+        bytes[gap + 1] = 0
+        bytes[gap + 2] = 0
 
         val result = OHLCRecognizer.recognize(
             bytes, width, height, rowStride, pixelStride, null, levels
@@ -164,6 +166,20 @@ class OHLCRecognizerTest {
 
         assertEquals(1, result.candles.size)
         assertEquals("бычья", result.candles.single().direction)
+    }
+
+    @Test
+    fun keepsOnePixelHorizontalGapBetweenSameColorCandles() {
+        val bytes = frame()
+        drawCandle(bytes, 80, 1)
+        drawCandle(bytes, 86, 1)
+
+        val result = OHLCRecognizer.recognize(
+            bytes, width, height, rowStride, pixelStride, null, levels
+        )
+
+        assertEquals(2, result.candles.size)
+        assertEquals(listOf("бычья", "бычья"), result.candles.map { it.direction })
     }
 
     @Test
