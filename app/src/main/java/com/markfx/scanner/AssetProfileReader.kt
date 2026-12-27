@@ -76,12 +76,17 @@ object AssetProfileReader {
         }
         task.addOnCompleteListener { completed ->
             try {
-                val pair = if (completed.isSuccessful) {
+                val pair = try {
+                    if (completed.isSuccessful) {
                     completed.result.textBlocks.flatMap { it.lines }
                         .mapNotNull { parsePair(it.text) }
                         .distinct()
                         .singleOrNull()
                 } else null
+                    } else null
+                } catch (_: Exception) {
+                    null
+                }
                 onResult(pair)
             } finally {
                 if (!enlarged.isRecycled) enlarged.recycle()
