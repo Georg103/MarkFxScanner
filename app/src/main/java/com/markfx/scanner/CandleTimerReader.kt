@@ -69,7 +69,8 @@ object CandleTimerReader {
         }
         task.addOnCompleteListener { completed ->
             try {
-                val best = if (completed.isSuccessful) {
+                val best = try {
+                    if (completed.isSuccessful) {
                     val lines = completed.result.textBlocks.flatMap { it.lines }
                     val markerLines = lines.mapNotNull { line ->
                         val normalized = line.text.replace(" ", "").uppercase()
@@ -112,6 +113,10 @@ object CandleTimerReader {
                     }
                     reading
                 } else null
+                    } else null
+                } catch (_: Exception) {
+                    null
+                }
                 onResult(best)
             } finally {
                 if (!enlarged.isRecycled) enlarged.recycle()
