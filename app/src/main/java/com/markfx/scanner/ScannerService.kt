@@ -140,6 +140,8 @@ class ScannerService : Service() {
     @Volatile private var lastCloseDecision = "ожидаем первое закрытие"
     @Volatile private var cachedClosedSignalReport: SignalExplanation.Report? = null
     @Volatile private var cachedClosedSignalState: SignalPresentation.State? = null
+    // Rebuild expensive diagnostics only when the visual evidence actually changes.
+    @Volatile private var lastVisualEvidenceKey: String? = null
 
     /** Старую сохранённую историю нельзя считать свежим входом после запуска/смены графика. */
     private fun invalidateSignalUntilFreshClose(reason: String) {
@@ -159,6 +161,7 @@ class ScannerService : Service() {
             sourceElapsedRealtimeMs = SystemClock.elapsedRealtime(),
             currentElapsedRealtimeMs = SystemClock.elapsedRealtime()
         )
+        lastVisualEvidenceKey = null
         updateSignalExplanation(report)
     }
 
@@ -184,6 +187,7 @@ class ScannerService : Service() {
         )
         cachedClosedSignalReport = report
         cachedClosedSignalState = state
+        lastVisualEvidenceKey = null
         updateSignalExplanation(report)
     }
 
@@ -651,6 +655,16 @@ class ScannerService : Service() {
             recentCount = vision.recentCount,
             stableFrames = stableFrameCount
         )
+        // Color observation changes only occasionally; refresh the quality panel on
+        // evidence transitions, not on every captured frame.
+        val visualEvidenceKey = (
+            signalReport.supportingFactors.filter { it.startsWith("Цветовое наблюдение:") } +
+                signalReport.opposingFactors.filter { it.startsWith("Цветовое наблюдение противоречит") }
+            ).joinToString("|")
+        if (lastVisualEvidenceKey != visualEvidenceKey) {
+            lastVisualEvidenceKey = visualEvidenceKey
+            updateSignalExplanation(signalReport)
+        }
         val cachedState = cachedClosedSignalState
             ?: SignalPresentation.create(
                 signalReport,
@@ -894,6 +908,7 @@ CandleTimerReader.read(bytes, image.width, image.height, plane.rowStride, plane.
                                 sourceElapsedRealtimeMs = SystemClock.elapsedRealtime(),
                                 currentElapsedRealtimeMs = SystemClock.elapsedRealtime()
                             )
+                            lastVisualEvidenceKey = null
                             updateSignalExplanation(rejectedReport)
                         }
                         val boundaryState = cachedClosedSignalState
