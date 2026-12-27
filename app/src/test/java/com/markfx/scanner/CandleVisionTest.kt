@@ -32,6 +32,30 @@ class CandleVisionTest {
     }
 
     @Test
+    fun separatesAdjacentSameColorCandlesWithVisibleGap() {
+        val bytes = frame()
+        // Two separate green bodies, similar height and vertical position.
+        for (x in 60..64) for (y in 60..80) paint(bytes, x, y, 150, 172, 158)
+        for (x in 67..71) for (y in 60..80) paint(bytes, x, y, 150, 172, 158)
+
+        val result = CandleVision.analyze(bytes, width, height, rowStride, pixelStride)
+
+        assertEquals(2, result.bodyCandidates)
+        assertEquals(2, result.greenBars)
+    }
+
+    @Test
+    fun contiguousColumnsOfOneBodyRemainOneCandidate() {
+        val bytes = frame()
+        for (x in 60..66) for (y in 60..80) paint(bytes, x, y, 150, 172, 158)
+
+        val result = CandleVision.analyze(bytes, width, height, rowStride, pixelStride)
+
+        assertEquals(1, result.bodyCandidates)
+        assertEquals(1, result.greenBars)
+    }
+
+    @Test
     fun visualAnalyzerUsesSameAntiAliasedRedClassifierAsOhlc() {
         val bytes = frame()
         for (x in 60..64) for (y in 60..80) paint(bytes, x, y, 180, 155, 160)
