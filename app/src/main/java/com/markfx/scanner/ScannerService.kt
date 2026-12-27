@@ -634,13 +634,23 @@ class ScannerService : Service() {
             signalEntries,
             indicators?.signal ?: TechnicalAnalysis.Signal.NONE
         )
-        val signalReport = cachedClosedSignalReport
+        val baseSignalReport = cachedClosedSignalReport
             ?: SignalExplanation.from(
                 indicators,
                 hasValidatedCloseHistory = validatedCloses.size >= 35,
                 regime = regimeAssessment,
                 candleEntries = signalEntries
             )
+        // Stable visual color bias is a soft confirmation/warning only.
+        // It cannot create a directional signal or override validated OHLC analysis.
+        val signalReport = VisualColorSignalEvidence.apply(
+            report = baseSignalReport,
+            recentTrend = vision.recentTrend,
+            strength = vision.signalStrength,
+            candidateCount = vision.bodyCandidates,
+            recentCount = vision.recentCount,
+            stableFrames = stableFrameCount
+        )
         val cachedState = cachedClosedSignalState
             ?: SignalPresentation.create(
                 signalReport,
