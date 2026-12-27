@@ -92,7 +92,7 @@ object PriceScaleReader {
                 if (completed.isSuccessful) "подписи цены не распознаны"
                 else "ошибка чтения ценовой шкалы"
             } else {
-                levels.joinToString(" | ") { "\${it.label} (X=\${it.x.toInt()}, Y=\${it.y.toInt()})" }
+                levels.joinToString(" | ") { "${it.label} (X=${it.x.toInt()}, Y=${it.y.toInt()})" }
             }
             try {
                 onResult(levels, description)
