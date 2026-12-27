@@ -752,7 +752,8 @@ class ScannerService : Service() {
             val timerReadFrame = frameCount
             val closeAtTimerRead = latestStableSnapshot
             val timerProfileGeneration = profileGeneration
-            CandleTimerReader.read(bytes, image.width, image.height, plane.rowStride, plane.pixelStride) { reading ->
+            try {
+CandleTimerReader.read(bytes, image.width, image.height, plane.rowStride, plane.pixelStride) { reading ->
                 // ML Kit may invoke its callback on a worker thread. Apply all timer
                 // state changes on the capture thread so they cannot race analyzeFrame().
                 captureHandler?.post {
@@ -922,7 +923,11 @@ class ScannerService : Service() {
                     candleTimerText = "${reading.timeframe} • ${reading.label} • стабильных чтений: ${observation.stableReads}"
                     maybeApplyDetectedProfile()
                 }
-                }
+                }            } catch (_: RuntimeException) {
+                candleTimerRunning = false
+                candleTimerText = "ошибка запуска OCR таймера"
+            }
+
             }
         }
 
@@ -930,7 +935,8 @@ class ScannerService : Service() {
         if (frameCount % 90 == 0 && !assetOcrRunning) {
             assetOcrRunning = true
             val assetProfileGeneration = profileGeneration
-            AssetProfileReader.read(bytes, image.width, image.height, plane.rowStride, plane.pixelStride) { asset ->
+            try {
+AssetProfileReader.read(bytes, image.width, image.height, plane.rowStride, plane.pixelStride) { asset ->
                 captureHandler?.post {
                     if (assetProfileGeneration != profileGeneration) return@post
                     assetOcrRunning = false
@@ -946,14 +952,19 @@ class ScannerService : Service() {
                             maybeApplyDetectedProfile()
                         }
                     }
-                }
+                }            } catch (_: RuntimeException) {
+                assetOcrRunning = false
+                updateCapture("Не удалось запустить OCR актива")
+            }
+
             }
         }
         if ((frameCount % 45 == 0 || priceScaleReadFrame < 0 || frameCount - priceScaleReadFrame > 45) && !priceOcrRunning) {
             priceOcrRunning = true
             val priceReadFrame = frameCount
             val priceProfileGeneration = profileGeneration
-            PriceScaleReader.read(bytes, image.width, image.height, plane.rowStride, plane.pixelStride) { levels, recognized ->
+            try {
+PriceScaleReader.read(bytes, image.width, image.height, plane.rowStride, plane.pixelStride) { levels, recognized ->
                 // OCR callback выполняется вне capture-потока. Публикуем результат
                 // через тот же Handler, что и analyzeFrame(), чтобы состояние шкалы
                 // и флаг выполнения не читались/записывались одновременно из разных потоков.
@@ -968,7 +979,11 @@ class ScannerService : Service() {
                         // Полный текст анализа обновится на следующем кадре;
                         // не затираем остальные подробности результатом OCR.
                     }
-                }
+                }            } catch (_: RuntimeException) {
+                priceOcrRunning = false
+                priceScaleText = "ошибка запуска OCR ценовой шкалы"
+            }
+
             }
         }
     }
