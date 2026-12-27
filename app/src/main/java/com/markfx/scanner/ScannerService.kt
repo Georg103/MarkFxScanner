@@ -484,42 +484,51 @@ class ScannerService : Service() {
             stopSelf()
             return
         }
-        captureThread = HandlerThread("MarkFxFrameReader").also { it.start() }
-        mainHandler.removeCallbacks(captureWatchdog)
-        mainHandler.postDelayed(captureWatchdog, 2_000L)
-        captureHandler = Handler(captureThread!!.looper)
-        imageReader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
-        imageReader?.setOnImageAvailableListener({ reader ->
-            var image: Image? = null
-            try {
-                // acquireLatestImage can itself throw when the reader is closing
-                // or its small image queue is exhausted. Keep it inside the same
-                // per-frame guard as analysis so one bad callback cannot kill capture.
-                image = reader.acquireLatestImage() ?: return@setOnImageAvailableListener
-                val hadError = lastCaptureError.isNotBlank()
-                analyzeFrame(image)
-                lastCaptureError = ""
-                if (hadError) updateCapture("Захват восстановлен • кадров: $frameCount")
-            } catch (error: RuntimeException) {
-                val message = error.javaClass.simpleName + (error.message?.let { ": $it" } ?: "")
-                if (message != lastCaptureError) {
-                    lastCaptureError = message
-                    updateCapture("ОШИБКА ОБРАБОТКИ КАДРА • $message")
+        try {
+            captureThread = HandlerThread("MarkFxFrameReader").also { it.start() }
+            mainHandler.removeCallbacks(captureWatchdog)
+            mainHandler.postDelayed(captureWatchdog, 2_000L)
+            captureHandler = Handler(captureThread!!.looper)
+            imageReader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
+            imageReader?.setOnImageAvailableListener({ reader ->
+                var image: Image? = null
+                try {
+                    // acquireLatestImage can itself throw when the reader is closing
+                    // or its small image queue is exhausted. Keep it inside the same
+                    // per-frame guard as analysis so one bad callback cannot kill capture.
+                    image = reader.acquireLatestImage() ?: return@setOnImageAvailableListener
+                    val hadError = lastCaptureError.isNotBlank()
+                    analyzeFrame(image)
+                    lastCaptureError = ""
+                    if (hadError) updateCapture("Захват восстановлен • кадров: $frameCount")
+                } catch (error: RuntimeException) {
+                    val message = error.javaClass.simpleName + (error.message?.let { ": $it" } ?: "")
+                    if (message != lastCaptureError) {
+                        lastCaptureError = message
+                        updateCapture("ОШИБКА ОБРАБОТКИ КАДРА • $message")
+                    }
+                } finally {
+                    image?.close()
                 }
-            } finally {
-                image?.close()
+            }, captureHandler)
+            val callback = object : MediaProjection.Callback() {
+                override fun onStop() { stopSelf() }
             }
-        }, captureHandler)
-        val callback = object : MediaProjection.Callback() {
-            override fun onStop() { stopSelf() }
+            projection?.registerCallback(callback, captureHandler)
+            virtualDisplay = projection?.createVirtualDisplay(
+                "MarkFxScreenCapture", width, height, metrics.densityDpi,
+                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+                imageReader?.surface, null, captureHandler
+            )
+            if (virtualDisplay == null) {
+                throw IllegalStateException("MediaProjection не создал VirtualDisplay")
+            }
+            updateCapture("Захват активен • ожидаем кадры")
+        } catch (error: RuntimeException) {
+            lastCaptureError = error.javaClass.simpleName + (error.message?.let { ": $it" } ?: "")
+            updateCapture("НЕ УДАЛОСЬ ЗАПУСТИТЬ ЗАХВАТ • $lastCaptureError")
+            stopSelf()
         }
-        projection?.registerCallback(callback, captureHandler)
-        virtualDisplay = projection?.createVirtualDisplay(
-            "MarkFxScreenCapture", width, height, metrics.densityDpi,
-            DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-            imageReader?.surface, null, captureHandler
-        )
-        updateCapture("Захват активен • ожидаем кадры")
     }
 
     private fun analyzeFrame(image: Image) {
