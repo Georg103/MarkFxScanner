@@ -73,7 +73,8 @@ object PriceScaleReader {
         }
         task.addOnCompleteListener { completed ->
             try {
-                val levels = if (completed.isSuccessful) {
+                val parsed = try {
+                    if (completed.isSuccessful) {
                     completed.result.textBlocks.flatMap { it.lines }.mapNotNull { line ->
                         val match = Regex("\\d+[.,]\\d{3,}").find(line.text)
                             ?: return@mapNotNull null
@@ -92,6 +93,13 @@ object PriceScaleReader {
                 } else {
                     levels.joinToString(" | ") { "${it.label} (X=${it.x.toInt()}, Y=${it.y.toInt()})" }
                 }
+                    } else emptyList()
+                } catch (_: Exception) {
+                    emptyList()
+                }
+                val levels = parsed
+                val description = if (levels.isEmpty()) "ошибка или пустой результат OCR ценовой шкалы" else
+                    levels.joinToString(" | ") { "${it.label} (X=${it.x.toInt()}, Y=${it.y.toInt()})" }
                 onResult(levels, description)
             } finally {
                 if (!enlarged.isRecycled) enlarged.recycle()
