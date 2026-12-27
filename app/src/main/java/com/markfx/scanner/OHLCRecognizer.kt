@@ -98,10 +98,14 @@ object OHLCRecognizer {
                             x++
                         }
                         nextDirection == 0 && neutralGap == 0 &&
-                            x + 1 < right && directionAt(x + 1, y) == direction -> {
-                            // One neutral anti-aliased/compression pixel may split a
-                            // body row. Bridge only a single pixel and never cross
-                            // an opposite-colour pixel or a wider gap.
+                            x + 1 < right && directionAt(x + 1, y) == direction &&
+                            y > top && y + 1 < bottom &&
+                            directionAt(x, y - 1) == direction &&
+                            directionAt(x, y + 1) == direction -> {
+                            // Bridge only an isolated neutral pixel inside a body:
+                            // same-colour pixels immediately above and below prove
+                            // vertical continuity. A full-height one-pixel space
+                            // between two candles must remain a real separator.
                             neutralGap = 1
                             x++
                         }
