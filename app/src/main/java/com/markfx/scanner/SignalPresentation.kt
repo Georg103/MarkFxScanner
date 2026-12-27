@@ -2,8 +2,7 @@ package com.markfx.scanner
 
 /**
  * Единая безопасная точка подготовки статуса для панели.
- * BUY/SELL разрешены только при подтверждённой истории закрытых свечей;
- * визуальные кандидаты экрана не являются такой историей.
+ * BUY/SELL разрешены только при подтверждённой истории закрытых свечей.
  */
 object SignalPresentation {
     enum class Direction { BUY, SELL, NONE }
@@ -13,7 +12,8 @@ object SignalPresentation {
         val headline: String,
         val explanation: String,
         val boundaryId: Long,
-        val sourceFrame: Int
+        val sourceFrame: Int,
+        val sourceElapsedRealtimeMs: Long = -1L
     )
 
     fun create(
@@ -22,10 +22,20 @@ object SignalPresentation {
         boundaryId: Long,
         sourceFrame: Int,
         currentFrame: Int,
-        maxAgeFrames: Int = 48
+        maxAgeFrames: Int = 48,
+        sourceElapsedRealtimeMs: Long = -1L,
+        currentElapsedRealtimeMs: Long = -1L,
+        maxAgeMillis: Long = 2_000L
     ): State {
-        val fresh = sourceFrame >= 0 && currentFrame >= sourceFrame &&
-            currentFrame - sourceFrame <= maxAgeFrames
+        // Prefer monotonic elapsed time when available: captured frame rate can vary
+        // with display refresh, device load, and MediaProjection scheduling.
+        val fresh = if (sourceElapsedRealtimeMs >= 0L && currentElapsedRealtimeMs >= 0L) {
+            currentElapsedRealtimeMs >= sourceElapsedRealtimeMs &&
+                currentElapsedRealtimeMs - sourceElapsedRealtimeMs <= maxAgeMillis
+        } else {
+            sourceFrame >= 0 && currentFrame >= sourceFrame &&
+                currentFrame - sourceFrame <= maxAgeFrames
+        }
         val allowed = hasValidatedCloseHistory && fresh && report?.isActionable == true
         if (!allowed) {
             val reason = when {
@@ -39,7 +49,8 @@ object SignalPresentation {
                 "НЕТ СИГНАЛА",
                 reason,
                 boundaryId,
-                sourceFrame
+                sourceFrame,
+                sourceElapsedRealtimeMs
             )
         }
 
@@ -49,9 +60,16 @@ object SignalPresentation {
             else -> Direction.NONE
         }
         if (direction == Direction.NONE) {
-            return State(Direction.NONE, "НЕТ СИГНАЛА", report!!.headline, boundaryId, sourceFrame)
+            return State(Direction.NONE, "НЕТ СИГНАЛА", report!!.headline, boundaryId, sourceFrame, sourceElapsedRealtimeMs)
         }
-        return State(direction, report!!.headline, report.supportingFactors.joinToString("; "), boundaryId, sourceFrame)
+        return State(
+            direction,
+            report!!.headline,
+            report.supportingFactors.joinToString("; "),
+            boundaryId,
+            sourceFrame,
+            sourceElapsedRealtimeMs
+        )
     }
 
     /** Повторный статус в рамках той же свечи не считается новым сигналом. */
