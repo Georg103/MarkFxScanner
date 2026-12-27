@@ -48,6 +48,24 @@ class CandleBoundaryTrackerTest {
         assertTrue(tracker.observe(10).boundaryDetected)
     }
 
+    @Test fun missedOcrReadsAfterFourSecondsDoNotLoseRollover() {
+        val tracker = CandleBoundaryTracker()
+        tracker.observe(5)
+        tracker.observe(4)
+        tracker.observe(null)
+        tracker.observe(null)
+
+        assertTrue(tracker.observe(10).boundaryDetected)
+    }
+
+    @Test fun directJumpFromFourToOpeningIsStillRejected() {
+        val tracker = CandleBoundaryTracker()
+        tracker.observe(5)
+        tracker.observe(4)
+
+        assertFalse(tracker.observe(10).boundaryDetected)
+    }
+
     @Test fun changingTimeframeDoesNotLookLikeCandleRollover() {
         val tracker = CandleBoundaryTracker()
         tracker.observe(2, 10)
