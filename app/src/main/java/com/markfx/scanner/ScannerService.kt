@@ -875,7 +875,7 @@ CandleTimerReader.read(bytes, image.width, image.height, plane.rowStride, plane.
                                 !closeAtTimerRead.priceScaleValidated -> "отклонено: ценовая шкала не подтверждена/устарела"
                                 timerReadFrame - closeAtTimerRead.frame !in 0..18 -> "отклонено: кандидат старше 18 кадров"
                                 !lifecycleDecision.accepted -> "отклонено lifecycle: " + lifecycleDecision.reason
-                                else -> "отклонено: OHLC не прошёл числовую проверку"
+                                else -> "отклонено: " + closedCandleHistory.lastRecordDecision()
                             }
                         }
                         val boundaryEntries = closedCandleHistory.analysisSnapshot()
@@ -938,7 +938,7 @@ CandleTimerReader.read(bytes, image.width, image.height, plane.rowStride, plane.
                                 !closeAtTimerRead.priceScaleValidated -> "ценовая шкала не подтверждена или устарела"
                                 timerReadFrame - closeAtTimerRead.frame !in 0..18 -> "кандидат OHLC устарел"
                                 !lifecycleDecision.accepted -> lifecycleDecision.reason
-                                else -> "OHLC не прошёл числовую проверку"
+                                else -> closedCandleHistory.lastRecordDecision()
                             }
                         val signalDiagnostics = "Индикаторы: ${boundaryIndicators?.signal ?: "нет данных"}; " +
                             "режим: ${boundaryRegime.regime}; свечной фильтр: ${boundaryOhlc.explanation}"
