@@ -66,4 +66,33 @@ class CandleVisionTest {
         assertEquals(0, result.greenBars)
         assertEquals(1, result.redBars)
     }
+
+    @Test
+    fun ignoresColoredObjectsOutsideChartCrop() {
+        val bytes = frame()
+        for (x in 20..24) for (y in 60..80) paint(bytes, x, y, 150, 172, 158)
+        for (x in 130..134) for (y in 60..80) paint(bytes, x, y, 180, 155, 160)
+        for (x in 60..64) for (y in 20..30) paint(bytes, x, y, 150, 172, 158)
+
+        val result = CandleVision.analyze(bytes, width, height, rowStride, pixelStride)
+
+        assertEquals(0, result.bodyCandidates)
+        assertEquals(0, result.greenBars)
+        assertEquals(0, result.redBars)
+    }
+
+    @Test
+    fun excludedOverlayRegionDoesNotBecomeAVisualCandle() {
+        val bytes = frame()
+        for (x in 60..66) for (y in 60..80) paint(bytes, x, y, 150, 172, 158)
+
+        val result = CandleVision.analyze(
+            bytes, width, height, rowStride, pixelStride,
+            android.graphics.Rect(55, 55, 75, 85)
+        )
+
+        assertEquals(0, result.bodyCandidates)
+        assertEquals(0, result.greenBars)
+        assertEquals(0, result.redBars)
+    }
 }
