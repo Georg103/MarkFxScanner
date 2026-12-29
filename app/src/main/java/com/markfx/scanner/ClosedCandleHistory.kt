@@ -19,6 +19,7 @@ class ClosedCandleHistory(
     private val entries = ArrayDeque<Entry>()
     private var lastBoundaryId = -1L
     private var lastQualitySummary = "ожидаем первую оценку формы свечи"
+    private var lastRecordDecision = "ожидаем первое закрытие"
 
     init {
         require(capacity >= 35) { "capacity must retain at least 35 closes" }
@@ -32,12 +33,28 @@ class ClosedCandleHistory(
         stableFrames: Int,
         priceScaleValidated: Boolean
     ): Boolean {
-        if (boundaryId <= lastBoundaryId) return false
-        val candle = candidate ?: return false
-        if (!priceScaleValidated || stableFrames < requiredStableFrames) return false
+        if (boundaryId <= lastBoundaryId) {
+            lastRecordDecision = "повторная или устаревшая граница таймера"
+            return false
+        }
+        val candle = candidate ?: run {
+            lastRecordDecision = "OHLC-кандидат не распознан"
+            return false
+        }
+        if (!priceScaleValidated) {
+            lastRecordDecision = "ценовая шкала не подтверждена или устарела"
+            return false
+        }
+        if (stableFrames < requiredStableFrames) {
+            lastRecordDecision = "недостаточная стабильность: $stableFrames/$requiredStableFrames кадров"
+            return false
+        }
         if (candle.open <= 0.0 || candle.high <= 0.0 ||
             candle.low <= 0.0 || candle.close <= 0.0
-        ) return false
+        ) {
+            lastRecordDecision = "OHLC содержит нулевую или отрицательную цену"
+            return false
+        }
         val previousEntry = entries.lastOrNull()
         val adjacentPreviousClose = previousEntry
             ?.takeIf { it.boundaryId == boundaryId - 1L }
@@ -48,11 +65,15 @@ class ClosedCandleHistory(
             adjacentPreviousClose
         )
         lastQualitySummary = quality.summary
-        if (!quality.valid) return false
+        if (!quality.valid) {
+            lastRecordDecision = "проверка качества OHLC: ${quality.summary}"
+            return false
+        }
         // Mark a boundary consumed only after a valid candle is accepted.
         // An early OCR miss/unstable frame can then be retried at this boundary;
         // once a newer boundary is accepted, older ones remain rejected.
         lastBoundaryId = boundaryId
+        lastRecordDecision = "принято: OHLC прошёл все проверки"
         entries.addLast(Entry(boundaryId, candle, stableFrames))
         while (entries.size > capacity) entries.removeFirst()
         return true
@@ -99,6 +120,10 @@ class ClosedCandleHistory(
 
     @Synchronized
     fun lastQualitySummary(): String = lastQualitySummary
+
+    /** Последняя конкретная причина принятия или отклонения записи. */
+    @Synchronized
+    fun lastRecordDecision(): String = lastRecordDecision
 
     @Synchronized
     fun size(): Int = entries.size
