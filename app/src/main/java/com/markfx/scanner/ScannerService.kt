@@ -810,9 +810,12 @@ CandleTimerReader.read(bytes, image.width, image.height, plane.rowStride, plane.
                     if (reading.seconds <= 4 &&
                         reading.timeframe.equals(activeChartTimeframe, ignoreCase = true)
                     ) {
-                        pendingFinalCloseSnapshot = closeAtTimerRead.takeIf {
+                        // Keep the most recent valid pre-rollover candidate if this OCR
+                        // callback happens to miss OHLC. The selector still enforces the
+                        // frame-age limit, so preserving it cannot make a stale candle valid.
+                        closeAtTimerRead.takeIf {
                             it.candle != null && it.timeframe.equals(reading.timeframe, ignoreCase = true)
-                        }
+                        }?.let { pendingFinalCloseSnapshot = it }
                     }
                     val observation = candleBoundaryTracker.observe(reading.seconds, reading.periodSeconds)
                     if (observation.boundaryDetected) {
