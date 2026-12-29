@@ -105,15 +105,10 @@ class ScannerService : Service() {
     private val candleLifecycleGuard = CandleLifecycleGuard(requiredStableFrames = 3)
     private val marketTrainingDataset = MarketTrainingDataset(capacity = 1000)
     @Volatile private var lastLifecycleDecision = "ожидаем проверку lifecycle"
-    private data class StableCloseSnapshot(
-        val candle: OHLCRecognizer.Candle?,
-        val stableFrames: Int,
-        val frame: Int,
-        val priceScaleValidated: Boolean,
-        val scaleFrame: Int,
-        val timeframe: String
-    )
-    @Volatile private var latestStableSnapshot = StableCloseSnapshot(null, 0, -1, false, -1, "S10")
+    @Volatile private var latestStableSnapshot = CandleCloseSnapshotSelector.Snapshot(null, 0, -1, false, -1, "S10")
+    // Candidate captured while the timer is still in the final seconds of the old candle.
+    // Never substitute a newly forming candle captured after rollover.
+    @Volatile private var pendingFinalCloseSnapshot: CandleCloseSnapshotSelector.Snapshot? = null
 
     // Согласование нескольких последовательных кадров отсекает разовые цветовые всплески.
     private var previousFrameSignature: FrameSignature? = null
@@ -581,7 +576,7 @@ class ScannerService : Service() {
         // номер кадра, чтобы ниже можно было честно проверить возраст кандидата.
         val previousStableSnapshot = latestStableSnapshot
         latestStableSnapshot = when {
-            newestStable != null -> StableCloseSnapshot(
+            newestStable != null -> CandleCloseSnapshotSelector.Snapshot(
                 newestStable.candle,
                 newestStable.stableFrames,
                 frameCount,
@@ -591,7 +586,7 @@ class ScannerService : Service() {
             )
             previousStableSnapshot.candle != null &&
                 frameCount - previousStableSnapshot.frame in 0..18 -> previousStableSnapshot
-            else -> StableCloseSnapshot(null, 0, frameCount, false, priceScaleReadFrame, activeChartTimeframe)
+            else -> CandleCloseSnapshotSelector.Snapshot(null, 0, frameCount, false, priceScaleReadFrame, activeChartTimeframe)
         }
         if (frameCount - lastCaptureUiFrame >= 15) {
             lastCaptureUiFrame = frameCount
@@ -812,8 +807,21 @@ CandleTimerReader.read(bytes, image.width, image.height, plane.rowStride, plane.
                     candleBoundaryTracker.observe(null)
                     candleTimerText = "не распознан (ожидаем метку S5/S10/M1/M5 и таймер)"
                 } else {
+                    if (reading.seconds <= 4 &&
+                        reading.timeframe.equals(activeChartTimeframe, ignoreCase = true)
+                    ) {
+                        pendingFinalCloseSnapshot = closeAtTimerRead.takeIf {
+                            it.candle != null && it.timeframe.equals(reading.timeframe, ignoreCase = true)
+                        }
+                    }
                     val observation = candleBoundaryTracker.observe(reading.seconds, reading.periodSeconds)
                     if (observation.boundaryDetected) {
+                        val boundaryCloseSnapshot = CandleCloseSnapshotSelector.select(
+                            pending = pendingFinalCloseSnapshot,
+                            boundaryFrame = timerReadFrame,
+                            timeframe = reading.timeframe
+                        )
+                        pendingFinalCloseSnapshot = null
                         // A confirmed S10 rollover starts a new candle cycle.
                         // Discard cross-frame matches from the previous cycle.
                         candleBoundaryCount++
@@ -824,12 +832,12 @@ CandleTimerReader.read(bytes, image.width, image.height, plane.rowStride, plane.
                             timerTimeframe = reading.timeframe,
                             timerPeriodSeconds = reading.periodSeconds,
                             candidate = CandleLifecycleGuard.Candidate(
-                                candle = closeAtTimerRead.candle,
-                                stableFrames = closeAtTimerRead.stableFrames,
-                                sourceFrame = closeAtTimerRead.frame,
-                                scaleFrame = closeAtTimerRead.scaleFrame,
-                                priceScaleValidated = closeAtTimerRead.priceScaleValidated,
-                                timeframe = closeAtTimerRead.timeframe
+                                candle = boundaryCloseSnapshot?.candle,
+                                stableFrames = (boundaryCloseSnapshot?.stableFrames ?: 0),
+                                sourceFrame = (boundaryCloseSnapshot?.frame ?: -1),
+                                scaleFrame = (boundaryCloseSnapshot?.scaleFrame ?: -1),
+                                priceScaleValidated = (boundaryCloseSnapshot?.priceScaleValidated == true),
+                                timeframe = (boundaryCloseSnapshot?.timeframe ?: reading.timeframe)
                             ),
                             currentFrame = timerReadFrame
                         )
@@ -843,16 +851,16 @@ CandleTimerReader.read(bytes, image.width, image.height, plane.rowStride, plane.
                         val acceptedClose = lifecycleDecision.accepted &&
                             closedCandleHistory.record(
                                 boundaryId = candleBoundaryCount.toLong(),
-                                candidate = closeAtTimerRead.candle,
-                                stableFrames = closeAtTimerRead.stableFrames,
-                                priceScaleValidated = closeAtTimerRead.priceScaleValidated &&
-                                    timerReadFrame - closeAtTimerRead.frame in 0..18
+                                candidate = boundaryCloseSnapshot?.candle,
+                                stableFrames = (boundaryCloseSnapshot?.stableFrames ?: 0),
+                                priceScaleValidated = (boundaryCloseSnapshot?.priceScaleValidated == true) &&
+                                    timerReadFrame - (boundaryCloseSnapshot?.frame ?: -1) in 0..18
                             )
                         // Commit only after authoritative history accepts the candle.
                         if (acceptedClose) candleLifecycleGuard.markAccepted(candleBoundaryCount.toLong())
                         persistClosedCandleHistory()
                         if (acceptedClose) {
-                            closeAtTimerRead.candle?.close?.let { close ->
+                            boundaryCloseSnapshot?.candle?.close?.let { close ->
                                 signalOutcomeAudit.resolveAtClose(candleBoundaryCount.toLong(), System.currentTimeMillis(), close)
                                 persistSignalOutcomeAudit()
                                 candleCloseHistory.record(candleBoundaryCount.toLong(), close)
@@ -870,10 +878,10 @@ CandleTimerReader.read(bytes, image.width, image.height, plane.rowStride, plane.
                         } else {
                             rejectedCloseCount++
                             lastCloseDecision = when {
-                                closeAtTimerRead.candle == null -> "отклонено: свеча не распознана на кадре таймера"
-                                closeAtTimerRead.stableFrames < 3 -> "отклонено: стабильность ${closeAtTimerRead.stableFrames}/3"
-                                !closeAtTimerRead.priceScaleValidated -> "отклонено: ценовая шкала не подтверждена/устарела"
-                                timerReadFrame - closeAtTimerRead.frame !in 0..18 -> "отклонено: кандидат старше 18 кадров"
+                                boundaryCloseSnapshot?.candle == null -> "отклонено: свеча не распознана на кадре таймера"
+                                (boundaryCloseSnapshot?.stableFrames ?: 0) < 3 -> "отклонено: стабильность ${(boundaryCloseSnapshot?.stableFrames ?: 0)}/3"
+                                !(boundaryCloseSnapshot?.priceScaleValidated == true) -> "отклонено: ценовая шкала не подтверждена/устарела"
+                                timerReadFrame - (boundaryCloseSnapshot?.frame ?: -1) !in 0..18 -> "отклонено: кандидат старше 18 кадров"
                                 !lifecycleDecision.accepted -> "отклонено lifecycle: " + lifecycleDecision.reason
                                 else -> "отклонено: " + closedCandleHistory.lastRecordDecision()
                             }
@@ -933,10 +941,10 @@ CandleTimerReader.read(bytes, image.width, image.height, plane.rowStride, plane.
                         }
                         val closeDecisionReason = if (acceptedClose) boundaryState.explanation else
                             "Закрытие пропущено: " + when {
-                                closeAtTimerRead.candle == null -> "свеча не распознана на кадре таймера"
-                                closeAtTimerRead.stableFrames < 3 -> "недостаточно стабильных кадров (${closeAtTimerRead.stableFrames}/3)"
-                                !closeAtTimerRead.priceScaleValidated -> "ценовая шкала не подтверждена или устарела"
-                                timerReadFrame - closeAtTimerRead.frame !in 0..18 -> "кандидат OHLC устарел"
+                                boundaryCloseSnapshot?.candle == null -> "свеча не распознана на кадре таймера"
+                                (boundaryCloseSnapshot?.stableFrames ?: 0) < 3 -> "недостаточно стабильных кадров (${(boundaryCloseSnapshot?.stableFrames ?: 0)}/3)"
+                                !(boundaryCloseSnapshot?.priceScaleValidated == true) -> "ценовая шкала не подтверждена или устарела"
+                                timerReadFrame - (boundaryCloseSnapshot?.frame ?: -1) !in 0..18 -> "кандидат OHLC устарел"
                                 !lifecycleDecision.accepted -> lifecycleDecision.reason
                                 else -> closedCandleHistory.lastRecordDecision()
                             }
@@ -958,7 +966,7 @@ CandleTimerReader.read(bytes, image.width, image.height, plane.rowStride, plane.
                         )
                         if (acceptedClose && journalDirection != SignalJournal.Direction.NONE) {
                             val direction = if (journalDirection == SignalJournal.Direction.BUY) SignalOutcomeAudit.Direction.BUY else SignalOutcomeAudit.Direction.SELL
-                            closeAtTimerRead.candle?.close?.let { close ->
+                            boundaryCloseSnapshot?.candle?.close?.let { close ->
                                 signalOutcomeAudit.recordSignal(
                                     SignalOutcomeAudit.Pending(candleBoundaryCount.toLong(), System.currentTimeMillis(), direction, close, boundaryState.explanation)
                                 )
@@ -967,7 +975,7 @@ CandleTimerReader.read(bytes, image.width, image.height, plane.rowStride, plane.
                         }
                         // Не стираем кандидат, распознанный уже после кадра OCR.
                         if (latestStableSnapshot.frame <= timerReadFrame) {
-                            latestStableSnapshot = StableCloseSnapshot(null, 0, timerReadFrame, false, priceScaleReadFrame, activeChartTimeframe)
+                            latestStableSnapshot = CandleCloseSnapshotSelector.Snapshot(null, 0, timerReadFrame, false, priceScaleReadFrame, activeChartTimeframe)
                         }
                         ohlcHistory.reset()
                         previousFrameSignature = null
@@ -1272,7 +1280,8 @@ PriceScaleReader.read(bytes, image.width, image.height, plane.rowStride, plane.p
         candleBoundaryTracker.reset()
         candleLifecycleGuard.reset()
         lastLifecycleDecision = "ожидаем проверку lifecycle для нового профиля"
-        latestStableSnapshot = StableCloseSnapshot(null, 0, -1, false, -1, activeChartTimeframe)
+        latestStableSnapshot = CandleCloseSnapshotSelector.Snapshot(null, 0, -1, false, -1, activeChartTimeframe)
+        pendingFinalCloseSnapshot = null
         previousFrameSignature = null
         stableFrameCount = 0
         priceScaleLevels = emptyList()
