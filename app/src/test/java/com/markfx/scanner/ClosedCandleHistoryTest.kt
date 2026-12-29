@@ -15,10 +15,15 @@ class ClosedCandleHistoryTest {
     fun acceptsOnlyStableOhlcAtValidatedTimerBoundaries() {
         val history = ClosedCandleHistory()
         assertFalse(history.record(1, bullish(), 2, true))
+        assertEquals("недостаточная стабильность: 2/3 кадров", history.lastRecordDecision())
         assertFalse(history.record(2, bullish(), 3, false))
+        assertEquals("ценовая шкала не подтверждена или устарела", history.lastRecordDecision())
         assertFalse(history.record(3, null, 3, true))
+        assertEquals("OHLC-кандидат не распознан", history.lastRecordDecision())
         assertTrue(history.record(4, bullish(), 3, true))
+        assertEquals("принято: OHLC прошёл все проверки", history.lastRecordDecision())
         assertFalse(history.record(4, bullish(), 3, true))
+        assertEquals("повторная или устаревшая граница таймера", history.lastRecordDecision())
         assertEquals(listOf(1.1010), history.closes())
     }
 
