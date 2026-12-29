@@ -785,8 +785,8 @@ class ScannerService : Service() {
         // OCR таймера рядом с текущей свечой.
         if (frameCount % 6 == 0 && !candleTimerRunning) {
             candleTimerRunning = true
-            // OCR завершится позже; сохраняем состояние кандидата именно на кадре,
-            // по которому читался таймер, а не на более новом кадре из callback.
+            // OCR завершится позже. Снимок привязываем к кадру чтения таймера;
+            // для закрытия используем сохранённый кандидат из последних секунд старой свечи.
             val timerReadFrame = frameCount
             val closeAtTimerRead = latestStableSnapshot
             val timerProfileGeneration = profileGeneration
@@ -878,7 +878,7 @@ CandleTimerReader.read(bytes, image.width, image.height, plane.rowStride, plane.
                         } else {
                             rejectedCloseCount++
                             lastCloseDecision = when {
-                                boundaryCloseSnapshot?.candle == null -> "отклонено: свеча не распознана на кадре таймера"
+                                boundaryCloseSnapshot?.candle == null -> "отклонено: нет стабильного кандидата до перехода таймера"
                                 (boundaryCloseSnapshot?.stableFrames ?: 0) < 3 -> "отклонено: стабильность ${(boundaryCloseSnapshot?.stableFrames ?: 0)}/3"
                                 !(boundaryCloseSnapshot?.priceScaleValidated == true) -> "отклонено: ценовая шкала не подтверждена/устарела"
                                 timerReadFrame - (boundaryCloseSnapshot?.frame ?: -1) !in 0..18 -> "отклонено: кандидат старше 18 кадров"
@@ -941,7 +941,7 @@ CandleTimerReader.read(bytes, image.width, image.height, plane.rowStride, plane.
                         }
                         val closeDecisionReason = if (acceptedClose) boundaryState.explanation else
                             "Закрытие пропущено: " + when {
-                                boundaryCloseSnapshot?.candle == null -> "свеча не распознана на кадре таймера"
+                                boundaryCloseSnapshot?.candle == null -> "нет стабильного кандидата до перехода таймера"
                                 (boundaryCloseSnapshot?.stableFrames ?: 0) < 3 -> "недостаточно стабильных кадров (${(boundaryCloseSnapshot?.stableFrames ?: 0)}/3)"
                                 !(boundaryCloseSnapshot?.priceScaleValidated == true) -> "ценовая шкала не подтверждена или устарела"
                                 timerReadFrame - (boundaryCloseSnapshot?.frame ?: -1) !in 0..18 -> "кандидат OHLC устарел"
