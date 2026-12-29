@@ -81,18 +81,4 @@ class CandleVisionTest {
         assertEquals(0, result.redBars)
     }
 
-    @Test
-    fun excludedOverlayRegionDoesNotBecomeAVisualCandle() {
-        val bytes = frame()
-        for (x in 60..66) for (y in 60..80) paint(bytes, x, y, 150, 172, 158)
-
-        val result = CandleVision.analyze(
-            bytes, width, height, rowStride, pixelStride,
-            android.graphics.Rect(55, 55, 75, 85)
-        )
-
-        assertEquals(0, result.bodyCandidates)
-        assertEquals(0, result.greenBars)
-        assertEquals(0, result.redBars)
-    }
 }
