@@ -1421,8 +1421,13 @@ PriceScaleReader.read(bytes, image.width, image.height, plane.rowStride, plane.p
                 "Свечи за 10: BUY ${"%.0f".format((features["bullish_ratio_10"] ?: 0f) * 10)} • SELL ${"%.0f".format((features["bearish_ratio_10"] ?: 0f) * 10)}"
             )
         }
+        // Train and validate only on the active asset/timeframe profile.
+        // Mixing samples from different symbols or OTC/non-OTC charts can teach
+        // the model relationships that do not belong to the currently scanned market.
+        val profileTrainingEntries = marketTrainingDataset.snapshot()
+            .filter { it.profile == activeChartProfile }
         val aiPrediction = MarketAiModel.evaluateAndPredict(
-            marketTrainingDataset.snapshot(),
+            profileTrainingEntries,
             if (marketFeatures.ready) marketFeatures.features.toList() else emptyList()
         )
         val quality = SignalQualityAssessment.evaluate(report, aiPrediction)
