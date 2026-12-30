@@ -87,4 +87,17 @@ class MarketContextAnalyzerTest {
         assertTrue(result.opposingFactors.any { it.contains("всплеск волатильности") })
     }
 
+
+    @Test fun discontinuousHistoryDoesNotCreateStructureOrLevelEvidence() {
+        val continuous = entries(
+            listOf(10.0, 11.0, 15.0, 12.0, 13.0, 14.0, 16.0, 13.0, 14.0, 15.0, 17.0, 16.0),
+            listOf(8.0, 7.0, 9.0, 6.0, 8.0, 9.0, 10.0, 7.0, 9.0, 10.0, 11.0, 10.0)
+        ).mapIndexed { index, entry ->
+            if (index == 8) entry.copy(boundaryId = entry.boundaryId + 1L) else entry
+        }
+        val result = MarketContextAnalyzer.analyze(continuous, TechnicalAnalysis.Signal.UP)
+        assertTrue(result.supportingFactors.isEmpty())
+        assertTrue(result.opposingFactors.single().contains("последовательность закрытий прервана"))
+    }
+
 }
