@@ -169,7 +169,8 @@ class ScannerService : Service() {
             TechnicalAnalysis.analyze(closes),
             hasValidatedCloseHistory = closes.size >= 35,
             regime = regime,
-            candleEntries = entries
+            candleEntries = entries,
+            session = MarketSessionAnalyzer.analyze()
         )
         val state = SignalPresentation.create(
             report,
