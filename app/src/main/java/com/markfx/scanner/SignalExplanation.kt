@@ -65,7 +65,12 @@ object SignalExplanation {
         val structure = MarketStructureAnalyzer.analyze(candleEntries)
         val support = mutableListOf<String>()
         val oppose = mutableListOf<String>()
-        session?.let { oppose.add("Контекст торговой сессии: ${it.summary}") }
+        session?.let { assessment ->
+            support.add("Контекст сессии (нейтрально, не самостоятельный сигнал): ${assessment.summary}")
+            val movement = SessionMovementAnalyzer.analyze(candleEntries, proposedDirection, assessment)
+            support.addAll(movement.supportingFactors)
+            oppose.addAll(movement.opposingFactors)
+        }
         when (regime?.regime) {
             MarketRegimeAnalyzer.Regime.TREND_UP ->
                 if (proposedDirection == TechnicalAnalysis.Signal.UP) support.add("Режим: подтверждён восходящий тренд")
