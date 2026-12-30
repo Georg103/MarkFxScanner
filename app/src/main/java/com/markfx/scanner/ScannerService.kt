@@ -1415,7 +1415,7 @@ PriceScaleReader.read(bytes, image.width, image.height, plane.rowStride, plane.p
             listOf(
                 "ТЕХНИЧЕСКАЯ ОСНОВА ДЛЯ ML (пока без влияния на сигнал)",
                 marketFeatures.summary,
-                "Обучающая выборка: ${marketTrainingDataset.size()} размечено • ${if (marketTrainingDataset.pendingSnapshot() != null) "1 ожидает исхода" else "нет ожидающего"}",
+                "Обучающая выборка: ${profileTrainingEntries.size} размечено • ${if (marketTrainingDataset.pendingSnapshot()?.profile == activeChartProfile) "1 ожидает исхода" else "нет ожидающего"}",
                 "Тренд-эффективность: ${"%.2f".format(features["trend_efficiency_10"] ?: 0f)} • волатильность: ${"%.5f".format(features["volatility_10"] ?: 0f)}",
                 "EMA gap/ATR: ${"%.2f".format(features["ema_gap_atr"] ?: 0f)} • MACD hist/ATR: ${"%.2f".format(features["macd_hist_atr"] ?: 0f)}",
                 "Свечи за 10: BUY ${"%.0f".format((features["bullish_ratio_10"] ?: 0f) * 10)} • SELL ${"%.0f".format((features["bearish_ratio_10"] ?: 0f) * 10)}"
@@ -1470,7 +1470,7 @@ PriceScaleReader.read(bytes, image.width, image.height, plane.rowStride, plane.p
             listOf(
                 "ЛОКАЛЬНЫЙ ИИ: пока не допущен к оценке",
                 aiPrediction.status,
-                "Обучающих примеров: ${marketTrainingDataset.size()} • требуется минимум 80 направленных исходов и успешная проверка"
+                "Обучающих примеров: ${profileTrainingEntries.size} • требуется минимум 80 направленных исходов и успешная проверка"
             )
         }
         val lastClose = historyEntries.lastOrNull()
