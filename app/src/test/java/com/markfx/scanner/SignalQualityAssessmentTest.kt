@@ -272,4 +272,17 @@ class SignalQualityAssessmentTest {
         assertTrue(result.details.any { it.contains("Независимые блоки: 0/5") })
     }
 
+
+    @Test fun volatilityContractionWarningDoesNotCountAsDirectionalOpposition() {
+        val report = SignalExplanation.Report(
+            "SELL: test", emptyList(),
+            listOf("Предупреждение: волатильность сжата — движение может быть недостаточным"),
+            true
+        )
+        val prediction = MarketAiModel.Prediction(false, null, null, null, "not ready", null, 0)
+        val result = SignalQualityAssessment.evaluate(report, prediction)
+        assertEquals(50, result.score)
+        assertTrue(result.details.any { it.contains("Независимые блоки: 0/5") })
+    }
+
 }
