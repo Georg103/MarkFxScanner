@@ -109,6 +109,10 @@ object SignalExplanation {
             }
         }
 
+        val candlePressure = CandlePressureAnalyzer.analyze(candleEntries, proposedDirection)
+        support.addAll(candlePressure.supportingFactors)
+        oppose.addAll(candlePressure.opposingFactors)
+
         ChartPatternAnalyzer.analyze(candleEntries).forEach { pattern ->
             when {
                 pattern.bias == ChartPatternAnalyzer.Bias.NEUTRAL ->
