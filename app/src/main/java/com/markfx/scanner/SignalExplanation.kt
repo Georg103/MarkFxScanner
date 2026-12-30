@@ -79,7 +79,7 @@ object SignalExplanation {
                 if (proposedDirection == TechnicalAnalysis.Signal.DOWN) support.add("Режим: подтверждён нисходящий тренд")
                 else oppose.add("Режим: нисходящий тренд против BUY")
             MarketRegimeAnalyzer.Regime.RANGE -> oppose.add("Режим: боковой рынок")
-            MarketRegimeAnalyzer.Regime.TRANSITION -> oppose.add("Режим: переходное состояние, тренд ещё не подтверждён")
+            MarketRegimeAnalyzer.Regime.TRANSITION -> oppose.add("Предупреждение: переходное состояние рынка, тренд ещё не подтверждён")
             MarketRegimeAnalyzer.Regime.INSUFFICIENT, null -> Unit
         }
         support.addAll(ohlc.supportingFactors)
