@@ -17,10 +17,21 @@ object MarketContextAnalyzer {
     private enum class Structure { BULLISH, BEARISH, MIXED, UNKNOWN }
 
     fun analyze(entries: List<ClosedCandleHistory.Entry>, direction: TechnicalAnalysis.Signal): Assessment {
-        val candles = entries.takeLast(30).map { it.candle }
+        val recentEntries = entries.takeLast(30)
+        val candles = recentEntries.map { it.candle }
         if (candles.size < 10 || direction == TechnicalAnalysis.Signal.NONE) {
             return Assessment("Недостаточно данных (нужно 10 закрытий)", "Не оценена",
                 "Не оценены", emptyList(), emptyList())
+        }
+        if (recentEntries.zipWithNext().any { (a, b) -> b.boundaryId != a.boundaryId + 1L } ||
+            candles.any {
+                !it.open.isFinite() || !it.high.isFinite() || !it.low.isFinite() || !it.close.isFinite() ||
+                    it.high <= it.low || it.open !in it.low..it.high || it.close !in it.low..it.high
+            }
+        ) {
+            return Assessment("История OHLC прервана или некорректна", "Не оценена",
+                "Не оценены", emptyList(),
+                listOf("Предупреждение: рыночная структура не оценена — последовательность закрытий прервана"))
         }
         val support = mutableListOf<String>()
         val oppose = mutableListOf<String>()
@@ -114,7 +125,7 @@ object MarketContextAnalyzer {
             // A volatility shock is a risk warning even when the last candles
             // point in the proposed direction. It remains soft evidence: do not
             // suppress the signal solely because the market became unusually fast.
-            oppose.add("Резкий всплеск волатильности — повышен риск резких колебаний и проскальзывания")
+            oppose.add("Предупреждение: резкий всплеск волатильности — повышен риск резких колебаний и проскальзывания")
             return "РЕЗКИЙ ВСПЛЕСК ${"%.2f".format(java.util.Locale.US, ratio)}x"
         }
         if (ratio >= 1.35) {
@@ -123,7 +134,7 @@ object MarketContextAnalyzer {
             return "РАСШИРЕНИЕ ${"%.2f".format(java.util.Locale.US, ratio)}x"
         }
         if (ratio <= 0.60) {
-            oppose.add("Волатильность сжата — движение может быть недостаточным")
+            oppose.add("Предупреждение: волатильность сжата — движение может быть недостаточным")
             return "СЖАТИЕ ${"%.2f".format(java.util.Locale.US, ratio)}x"
         }
         return "НОРМАЛЬНАЯ ${"%.2f".format(java.util.Locale.US, ratio)}x"
