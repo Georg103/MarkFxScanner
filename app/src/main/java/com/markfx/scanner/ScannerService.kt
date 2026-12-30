@@ -1408,6 +1408,9 @@ PriceScaleReader.read(bytes, image.width, image.height, plane.rowStride, plane.p
         // Missing timer boundaries must not make non-adjacent closes look consecutive.
         val historyEntries = closedCandleHistory.analysisSnapshot()
         val marketFeatures = MarketFeatureExtractor.extract(historyEntries)
+        // Keep ML training isolated to the active asset/timeframe profile.
+        val profileTrainingEntries = marketTrainingDataset.snapshot()
+            .filter { it.profile == activeChartProfile }
         val featureLines = if (!marketFeatures.ready) {
             listOf("РЫНОЧНЫЕ ПРИЗНАКИ: ожидание данных (${marketFeatures.candleCount}/${MarketFeatureExtractor.MIN_CANDLES})")
         } else {
@@ -1421,11 +1424,6 @@ PriceScaleReader.read(bytes, image.width, image.height, plane.rowStride, plane.p
                 "Свечи за 10: BUY ${"%.0f".format((features["bullish_ratio_10"] ?: 0f) * 10)} • SELL ${"%.0f".format((features["bearish_ratio_10"] ?: 0f) * 10)}"
             )
         }
-        // Train and validate only on the active asset/timeframe profile.
-        // Mixing samples from different symbols or OTC/non-OTC charts can teach
-        // the model relationships that do not belong to the currently scanned market.
-        val profileTrainingEntries = marketTrainingDataset.snapshot()
-            .filter { it.profile == activeChartProfile }
         val aiPrediction = MarketAiModel.evaluateAndPredict(
             profileTrainingEntries,
             if (marketFeatures.ready) marketFeatures.features.toList() else emptyList()
