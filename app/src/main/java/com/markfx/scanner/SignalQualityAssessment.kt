@@ -76,7 +76,7 @@ object SignalQualityAssessment {
     }
     private fun isDirectionalEvidence(factor: String): Boolean {
         val value = factor.lowercase(java.util.Locale.ROOT)
-        return listOf("не подтвержд", "нейтральн", "предупреждение:", "ещё не подтверд")
+        return listOf("не подтвержд", "нейтральн", "предупреждение:", "ещё не подтверд", "не гарантировано")
             .none { value.contains(it) }
     }
 
