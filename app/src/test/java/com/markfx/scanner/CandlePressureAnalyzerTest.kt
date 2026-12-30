@@ -23,7 +23,7 @@ class CandlePressureAnalyzerTest {
             ),
             TechnicalAnalysis.Signal.UP
         )
-        assertTrue(result.supportingFactors.any { it.contains("Сильное тело") })
+        assertTrue(result.supportingFactors.any { it.contains("сильное тело", ignoreCase = true) })
     }
 
     @Test fun longUpperWickWarnsAgainstBuy() {
