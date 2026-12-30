@@ -16,7 +16,8 @@ object SignalExplanation {
         result: TechnicalAnalysis.Result?,
         hasValidatedCloseHistory: Boolean,
         regime: MarketRegimeAnalyzer.Assessment? = null,
-        candleEntries: List<ClosedCandleHistory.Entry> = emptyList()
+        candleEntries: List<ClosedCandleHistory.Entry> = emptyList(),
+        session: MarketSessionAnalyzer.Assessment? = null
     ): Report {
         if (!hasValidatedCloseHistory || result == null ||
             result.rsi14 == null || result.ema9 == null || result.ema21 == null ||
@@ -64,6 +65,7 @@ object SignalExplanation {
         val structure = MarketStructureAnalyzer.analyze(candleEntries)
         val support = mutableListOf<String>()
         val oppose = mutableListOf<String>()
+        session?.let { oppose.add("Контекст торговой сессии: ${it.summary}") }
         when (regime?.regime) {
             MarketRegimeAnalyzer.Regime.TREND_UP ->
                 if (proposedDirection == TechnicalAnalysis.Signal.UP) support.add("Режим: подтверждён восходящий тренд")
