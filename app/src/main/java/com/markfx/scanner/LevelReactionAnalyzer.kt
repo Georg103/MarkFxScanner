@@ -118,7 +118,7 @@ object LevelReactionAnalyzer {
         }
 
         if (level.touches >= 3 && abs(close - level.price) <= medianRange * 0.8) {
-            oppose.add("Уровень: область проверялась неоднократно; возможны пробой или резкая реакция")
+            oppose.add("Уровень: предупреждение: область проверялась неоднократно; возможны пробой или резкая реакция")
         }
         return Assessment(support.distinct(), oppose.distinct())
     }
