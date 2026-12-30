@@ -109,6 +109,10 @@ object SignalExplanation {
             }
         }
 
+        val levelReaction = LevelReactionAnalyzer.analyze(candleEntries, proposedDirection)
+        support.addAll(levelReaction.supportingFactors)
+        oppose.addAll(levelReaction.opposingFactors)
+
         val candlePressure = CandlePressureAnalyzer.analyze(candleEntries, proposedDirection)
         support.addAll(candlePressure.supportingFactors)
         oppose.addAll(candlePressure.opposingFactors)
