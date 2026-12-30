@@ -285,4 +285,30 @@ class SignalQualityAssessmentTest {
         assertTrue(result.details.any { it.contains("Независимые блоки: 0/5") })
     }
 
+
+    @Test fun continuationScenarioCautionDoesNotCancelItsOwnSupport() {
+        val report = SignalExplanation.Report(
+            "BUY: test",
+            listOf("Сценарий: последние свечи сохраняют направление и закрытие поддерживает движение"),
+            listOf("Предупреждение: продолжение не гарантировано; сценарий оценивается только по закрытым свечам"),
+            true
+        )
+        val prediction = MarketAiModel.Prediction(false, null, null, null, "not ready", null, 0)
+        val result = SignalQualityAssessment.evaluate(report, prediction)
+        assertEquals(60, result.score)
+        assertTrue(result.details.any { it.contains("Структура за") })
+    }
+
+    @Test fun transitionRegimeWarningDoesNotCountAsTrendOpposition() {
+        val report = SignalExplanation.Report(
+            "SELL: test", emptyList(),
+            listOf("Предупреждение: переходное состояние рынка, тренд ещё не подтверждён"),
+            true
+        )
+        val prediction = MarketAiModel.Prediction(false, null, null, null, "not ready", null, 0)
+        val result = SignalQualityAssessment.evaluate(report, prediction)
+        assertEquals(50, result.score)
+        assertTrue(result.details.any { it.contains("Независимые блоки: 0/5") })
+    }
+
 }
