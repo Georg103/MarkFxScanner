@@ -247,4 +247,29 @@ class SignalQualityAssessmentTest {
         val prediction = MarketAiModel.Prediction(true, 0.6, 0.4, 0.6, "validated", 0.6, 25)
         assertNull(SignalQualityAssessment.evaluate(report, prediction).score)
     }
+
+    @Test fun neutralLevelRetestWarningDoesNotReduceDirectionalAgreement() {
+        val report = SignalExplanation.Report(
+            "BUY: test", emptyList(),
+            listOf("Уровень: предупреждение: область проверялась неоднократно; возможны пробой или резкая реакция"),
+            true
+        )
+        val prediction = MarketAiModel.Prediction(false, null, null, null, "not ready", null, 0)
+        val result = SignalQualityAssessment.evaluate(report, prediction)
+        assertEquals(50, result.score)
+        assertTrue(result.details.any { it.contains("Независимые блоки: 0/5") })
+    }
+
+    @Test fun volatilityRiskWarningsDoNotCountAsDirectionalOpposition() {
+        val report = SignalExplanation.Report(
+            "BUY: test", emptyList(),
+            listOf("Предупреждение: резкий всплеск волатильности — повышен риск резких колебаний"),
+            true
+        )
+        val prediction = MarketAiModel.Prediction(false, null, null, null, "not ready", null, 0)
+        val result = SignalQualityAssessment.evaluate(report, prediction)
+        assertEquals(50, result.score)
+        assertTrue(result.details.any { it.contains("Независимые блоки: 0/5") })
+    }
+
 }
