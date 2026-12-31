@@ -11,10 +11,12 @@ import kotlin.math.sqrt
  * random-shuffle leakage from adjacent candles.
  */
 object MarketAiModel {
-    private const val MIN_DIRECTIONAL_SAMPLES = 80
+    private const val MIN_DIRECTIONAL_SAMPLES = 120
     private const val MIN_TRAIN_SAMPLES = 50
     private const val MIN_VALIDATION_SAMPLES = 20
-    private const val VALIDATION_EMBARGO_SAMPLES = 10
+    // Feature vectors use 35-candle windows. Leave at least 34 full samples
+    // between train and validation so their input windows do not share candles.
+    private const val VALIDATION_EMBARGO_SAMPLES = MarketFeatureExtractor.MIN_CANDLES - 1
     private const val EPOCHS = 500
     private const val LEARNING_RATE = 0.035
     private const val L2 = 0.002
