@@ -182,11 +182,21 @@ object OHLCRecognizer {
                 var y = from
                 var last: Int? = null
                 var run = 0
+                var leadingGap = 0
                 while (y in top until bottom && abs(y - from) <= 260) {
                     if (directionAt(scanX, y) == body.direction) {
                         run++
                         last = y
-                    } else if (run > 0) break
+                    } else if (run > 0) {
+                        // A wick must be one continuous segment attached to the body.
+                        break
+                    } else {
+                        // Allow at most one anti-aliased/transparent pixel at the join.
+                        // Never search farther up/down: another candle or chart marker
+                        // must not be mistaken for this candle's wick.
+                        leadingGap++
+                        if (leadingGap > 1) return null
+                    }
                     y += step
                 }
                 return if (run >= 2) last else null
