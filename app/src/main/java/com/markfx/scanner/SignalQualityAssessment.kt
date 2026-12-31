@@ -65,6 +65,7 @@ object SignalQualityAssessment {
             details.add(
                 "ML: ${if (aligned) "согласен" else "расходится"} с сигналом • оценка направления ${"%.1f".format(java.util.Locale.US, maxOf(aiUp, 1.0 - aiUp) * 100)}%"
             )
+            details.add("Важно: ML оценивает направление следующего закрытия свечи, а не вероятность выигрыша сделки.")
         }
         val bounded = score.toInt().coerceIn(0, 100)
         val label = when {
