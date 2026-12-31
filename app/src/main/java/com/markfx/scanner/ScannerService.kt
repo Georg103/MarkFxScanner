@@ -80,6 +80,12 @@ class ScannerService : Service() {
     @Volatile private var externalQuote: ExternalQuoteClient.Quote? = null
     @Volatile private var externalQuoteStatus = "ожидаем распознавание обычной валютной пары"
     private var frameCount = 0
+    // Lightweight timing diagnostics for the capture hot path; measurements do not affect signals.
+    @Volatile private var lastFrameAnalysisMs = 0L
+    @Volatile private var lastVisionAnalysisMs = 0L
+    @Volatile private var lastOhlcAnalysisMs = 0L
+    @Volatile private var maxFrameAnalysisMs = 0L
+    @Volatile private var slowFrameAnalysisCount = 0L
     // Reused on the single capture thread: avoids allocating a full-screen
     // RGBA byte array for every analyzed frame (often several MB per frame).
     private var frameBuffer = ByteArray(0)
@@ -559,13 +565,18 @@ class ScannerService : Service() {
             view.getLocationOnScreen(location)
             Rect(location[0], location[1], location[0] + view.width, location[1] + view.height)
         }
+        val analysisStartedNs = SystemClock.elapsedRealtimeNanos()
+        val visionStartedNs = SystemClock.elapsedRealtimeNanos()
         val vision = CandleVision.analyze(
             bytes, image.width, image.height, plane.rowStride, plane.pixelStride, overlayRect
         )
+        lastVisionAnalysisMs = (SystemClock.elapsedRealtimeNanos() - visionStartedNs) / 1_000_000L
+        val ohlcStartedNs = SystemClock.elapsedRealtimeNanos()
         val ohlc = OHLCRecognizer.recognize(
             bytes, image.width, image.height, plane.rowStride, plane.pixelStride,
             overlayRect, priceScaleLevels
         )
+        lastOhlcAnalysisMs = (SystemClock.elapsedRealtimeNanos() - ohlcStartedNs) / 1_000_000L
         val stableOhlc = ohlcHistory.update(ohlc.candles)
         // Сохраняем только правый (самый новый по экрану) стабильный кандидат.
         // Он остаётся экспериментальным и не считается подтверждённым OHLC.
@@ -738,6 +749,7 @@ class ScannerService : Service() {
             "Кандидаты тел: ${vision.bodyCandidates}\\n" +
             "Согласование кадров: ${stableFrameCount} подряд; нужно 3\\n" +
             "Размер кадра: ${image.width} × ${image.height}px; stride: ${plane.rowStride}/${plane.pixelStride}\\n" +
+            "Производительность: кадр ${lastFrameAnalysisMs} мс; Vision ${lastVisionAnalysisMs} мс; OHLC ${lastOhlcAnalysisMs} мс; максимум ${maxFrameAnalysisMs} мс; медленных кадров (≥250 мс): ${slowFrameAnalysisCount}\\n" +
             "Область анализа: X 25–62%, Y 18–78%; ценовая шкала и правая панель исключены\\n" +
             "Исключение панели: ${overlayRect?.let { "${it.left},${it.top}–${it.right},${it.bottom}" } ?: "нет"}\\n" +
             "Возможные тени: ${vision.wickCandidates}\\n" +
@@ -1081,6 +1093,9 @@ PriceScaleReader.read(bytes, image.width, image.height, plane.rowStride, plane.p
                 priceScaleText = "ошибка запуска OCR ценовой шкалы"
             }
         }
+        lastFrameAnalysisMs = (SystemClock.elapsedRealtimeNanos() - analysisStartedNs) / 1_000_000L
+        maxFrameAnalysisMs = maxOf(maxFrameAnalysisMs, lastFrameAnalysisMs)
+        if (lastFrameAnalysisMs >= 250L) slowFrameAnalysisCount++
     }
 
 
