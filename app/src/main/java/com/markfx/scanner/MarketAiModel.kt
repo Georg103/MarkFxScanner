@@ -65,7 +65,7 @@ object MarketAiModel {
 
         val split = (rows.size * 0.8).toInt().coerceIn(MIN_TRAIN_SAMPLES, rows.size - MIN_VALIDATION_SAMPLES)
         // Keep the newest training examples out of fitting: adjacent feature vectors
-        // share most of their candle window, so a 10-row embargo reduces temporal leakage.
+        // share most of their candle window, so the embargo spans the full 35-candle input window.
         val embargo = minOf(VALIDATION_EMBARGO_SAMPLES, split - MIN_TRAIN_SAMPLES)
         val trainRows = rows.take(split - embargo)
         val validationRows = rows.drop(split)
