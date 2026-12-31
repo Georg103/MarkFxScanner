@@ -241,6 +241,23 @@ class OHLCRecognizerTest {
         assertEquals("кадр некорректен", result.message)
     }
     @Test
+    fun doesNotUseDistantSameColorObjectAsMissingWick() {
+        val bytes = frame()
+        for (y in 80..100) for (x in 78..82) paint(bytes, x, y, 1)
+        // This detached coloured fragment is not connected to the candle body.
+        for (y in 55..58) paint(bytes, 80, y, 1)
+
+        val result = OHLCRecognizer.recognize(
+            bytes, width, height, rowStride, pixelStride, null, levels
+        )
+
+        assertEquals(1, result.candles.size)
+        val candle = result.candles.single()
+        assertEquals(candle.close, candle.high, 0.0000001)
+        assertEquals(candle.open, candle.low, 0.0000001)
+    }
+
+    @Test
     fun recognizesCandleWithoutAnyWicks() {
         val bytes = frame()
         for (y in 80..100) for (x in 78..82) paint(bytes, x, y, 1)
